@@ -1,0 +1,4 @@
+.governor*.json
+*.tmp
+__pycache__/
+state/
