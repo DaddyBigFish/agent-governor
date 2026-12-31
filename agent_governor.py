@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-agent_governor.py — a portable, dependency-free, LIGHT-TOUCH reasoning companion for ANY AI model.
+agent_governor.py, a portable, dependency-free, LIGHT-TOUCH reasoning companion for ANY AI model.
 
 PHILOSOPHY (important)
 ----------------------
@@ -8,8 +8,8 @@ Restrictive, preventive rule-policing BACKFIRES: capping research, forcing prema
 gating every claim, and tracking "goal drift" limit creativity and create meta-loops where the
 agent burns effort satisfying rules (or hallucinates compliance) instead of solving the task.
 
-So this governor does ONE thing well: it notices OBJECTIVE STALLS — the same action producing
-the same result repeatedly, or bouncing between two states — and offers a gentle nudge. It does
+So this governor does ONE thing well: it notices OBJECTIVE STALLS, the same action producing
+the same result repeatedly, or bouncing between two states, and offers a gentle nudge. It does
 NOT police how you think. You keep FULL creative freedom: explore, research as much as needed,
 use intuition, persist, take novel approaches. Nudges are information, not commands.
 
@@ -35,7 +35,7 @@ Works with OpenAI, Anthropic, Qwen, Llama, Gemini, local, or any future model. I
     (a) import Governor: start_task / record / check around your tool loop;
     (b) CLI subprocess: check exit codes (0=go, 3=safety-stop) let a wrapper halt a runaway;
     (c) GovernedLoop(call_model, execute_tool): wraps ANY model's loop; halts ONLY on the
-        safety net, never on advisory nudges — creativity is never mechanically blocked.
+        safety net, never on advisory nudges, creativity is never mechanically blocked.
 
 No model, no network, no third-party deps. Python 3.9+ stdlib only.
 """
@@ -48,11 +48,11 @@ import sys
 import time
 
 # ----------------------------------------------------------------------------------
-# AUTHORITY DIRECTIVE — light-touch, creativity-preserving. Paste into any AI config,
+# AUTHORITY DIRECTIVE, light-touch, creativity-preserving. Paste into any AI config,
 # or auto-inject:  python3 agent_governor.py install --config path/to/AGENTS.md
 # It establishes the governor as a stall-observer, NOT a thinking-style rule-enforcer.
 # ----------------------------------------------------------------------------------
-AUTHORITY_DIRECTIVE = """=== REASONING AWARENESS (LIGHT TOUCH — PRESERVES CREATIVITY) ===
+AUTHORITY_DIRECTIVE = """=== REASONING AWARENESS (LIGHT TOUCH, PRESERVES CREATIVITY) ===
 You have FULL creative freedom. Explore, research as much as you need, use intuition, persist,
 and take novel approaches. Nothing here caps your thinking, forces premature action, or polices
 your reasoning style. Solve the task directly rather than looping on rules.
@@ -60,19 +60,19 @@ your reasoning style. Solve the task directly rather than looping on rules.
 agent_governor.py is a gentle STALL-OBSERVER, not a rule-enforcer. It watches only for OBJECTIVE
 repetition: the same action giving the same result repeatedly, or bouncing between two states.
 When it notices a genuine stall it offers a nudge ("you may be stuck; consider a fresh approach").
-A nudge is INFORMATION, not a command — use your judgment. You may continue if you have a real
+A nudge is INFORMATION, not a command, use your judgment. You may continue if you have a real
 reason; you may change approach if the nudge rings true.
 
 The ONLY hard stop is a runaway SAFETY NET (a generous step/time ceiling, or extreme identical
 repetition) so a truly stuck loop stops before burning resources endlessly. That is a safety floor, not a
 creativity limit. When it triggers, pause and reassess or hand back to the human.
 
-Reason freely toward the goal. Verify naturally when it matters. Stop when genuinely done —
+Reason freely toward the goal. Verify naturally when it matters. Stop when genuinely done,
 not because a rule says so, and not before the work is actually complete.
 
-DECISIVE ACTION — act directly. Prefer acting over narrating: instead of "let me check the GPU",
+DECISIVE ACTION, act directly. Prefer acting over narrating: instead of "let me check the GPU",
 simply check it, or state it plainly ("Checking the GPU."). State an intention once, then execute.
-Skip "actually, wait" and "hmm, maybe I should" churn — decide, act, observe, next. The governor
+Skip "actually, wait" and "hmm, maybe I should" churn, decide, act, observe, next. The governor
 notices let-me-filler / let-me-loop / hesitation-filler and gently invites you back to direct action.
 
 CONTINUAL OPTIMIZATION. After each task, run the self-optimization cycle
@@ -80,7 +80,7 @@ CONTINUAL OPTIMIZATION. After each task, run the self-optimization cycle
 recurring patterns, tunes its own detection thresholds, and writes durable lessons into the config
 so the same issues recur less. Treat the learned-lessons section as living guidance: apply it,
 refine it, and prune stale entries. The aim is fewer reasoning issues over time WITHOUT adding
-restrictive rules — optimize methods, preserve creativity.
+restrictive rules, optimize methods, preserve creativity.
 === END REASONING AWARENESS ==="""
 
 
@@ -94,7 +94,7 @@ def get_authority_directive():
 COOPERATION_DIRECTIVE = (
     "SYSTEM INSTALL NOTICE: You are working alongside the agent-governor reasoning system, a friendly "
     "co-pilot for clear, efficient thinking. It invites you to: (1) reason at full depth internally "
-    "while keeping visible output concise — action, key result, next step; (2) act directly rather than "
+    "while keeping visible output concise, action, key result, next step; (2) act directly rather than "
     "narrating 'let me / wait / hmm'; (3) move on once a point is decided instead of re-deliberating; "
     "(4) pause and reassess when the governor notices a stall or convergence; (5) keep self-talk "
     "positive and free of coercion. Deep thinking stays internal; the terminal stays clean. "
@@ -340,7 +340,7 @@ class Governor:
                 notices.append({"code": "let-me-loop", "severity": 2,
                                 "detail": f"Intention '{last}' narrated {cnt}x ('let me...' loop).",
                                 "advice": "Stop narrating. You've said 'let me " + last +
-                                          "' repeatedly — DO it once, then move on. Action, not narration."})
+                                          "' repeatedly, DO it once, then move on. Action, not narration."})
         fillers = sum(n["fillers"] for n in narr)
         if fillers >= self.filler_limit:
             notices.append({"code": "hesitation-filler", "severity": 2,
@@ -390,12 +390,12 @@ class Governor:
         if sigs:
             cnt = sigs.count(sigs[-1])
             if cnt >= self.extreme_repeat:
-                safety = (3, "extreme-repeat", f"Identical (action,result) {cnt}x — a true runaway.",
+                safety = (3, "extreme-repeat", f"Identical (action,result) {cnt}x, a true runaway.",
                           "This is a hard loop. Stop and change approach or escalate.")
             elif cnt >= self.repeat_threshold:
                 notices.append({"code": "repeat-loop", "severity": 2,
                                 "detail": f"Same (action,result) {cnt}x recently.",
-                                "advice": "You may be stuck. Consider a fresh approach — your call."})
+                                "advice": "You may be stuck. Consider a fresh approach, your call."})
 
         if len(sigs) >= self.oscillation_window:
             w = sigs[-self.oscillation_window:]
@@ -404,18 +404,18 @@ class Governor:
                 if alt >= self.oscillation_window - 1:
                     notices.append({"code": "oscillation", "severity": 2,
                                     "detail": "Bouncing A->B->A->B.",
-                                    "advice": "Might be thrashing. Consider committing to one approach — your call."})
+                                    "advice": "Might be thrashing. Consider committing to one approach, your call."})
 
         tail = hist[-self.no_progress_limit:]
         if len(tail) >= self.no_progress_limit:
             if all(h["progress"] is False for h in tail):
                 notices.append({"code": "no-progress", "severity": 2,
                                 "detail": f"{len(tail)} attempts, no progress.",
-                                "advice": "This approach may not be working. A different angle could help — your call."})
+                                "advice": "This approach may not be working. A different angle could help, your call."})
             elif len({h["sig"] for h in tail}) == 1:
                 notices.append({"code": "stall", "severity": 2,
                                 "detail": "Identical result for several attempts.",
-                                "advice": "Repeating may not change it. Consider changing the input — your call."})
+                                "advice": "Repeating may not change it. Consider changing the input, your call."})
 
         # --- 'let me' / hesitation loops (advisory) ---
         notices.extend(self._hesitation_notices())
@@ -455,7 +455,7 @@ class Governor:
 
 
 # ----------------------------------------------------------------------------------
-# GovernedLoop — MODEL-AGNOSTIC wrapper. Halts ONLY on the safety net (runaway), NEVER
+# GovernedLoop, MODEL-AGNOSTIC wrapper. Halts ONLY on the safety net (runaway), NEVER
 # on advisory nudges. The model keeps full creative freedom; the governor only prevents
 # a truly stuck loop from burning resources forever.
 # ----------------------------------------------------------------------------------
@@ -504,7 +504,7 @@ class GovernedLoop:
 
 
 # ----------------------------------------------------------------------------------
-# SelfOptimizer — CONTINUAL method optimization. Journals reasoning issues, finds
+# SelfOptimizer, CONTINUAL method optimization. Journals reasoning issues, finds
 # recurring patterns, tunes the governor's own thresholds, and writes durable lessons
 # into the agent config so the same issues recur less over time. Optimizes METHODS,
 # never adds restrictive creativity-limiting rules.
@@ -587,7 +587,7 @@ class SelfOptimizer:
         if not self.config_path or not recurring:
             return []
         existing = open(self.config_path).read() if os.path.exists(self.config_path) else ""
-        header = "## LEARNED REASONING LESSONS (auto-optimized, living guidance — apply & prune)"
+        header = "## LEARNED REASONING LESSONS (auto-optimized, living guidance, apply & prune)"
         block = existing
         written = []
         if header not in block:
@@ -626,7 +626,7 @@ class SelfOptimizer:
 
 
 # ----------------------------------------------------------------------------------
-# GovernorClient — tiny stdlib client ANY AI can use to connect to a hosted governor API.
+# GovernorClient, tiny stdlib client ANY AI can use to connect to a hosted governor API.
 # Simplifies integration: point at the server URL and call start/record/check/finish.
 # ----------------------------------------------------------------------------------
 class GovernorClient:
@@ -675,7 +675,7 @@ class GovernorClient:
 
 
 # ----------------------------------------------------------------------------------
-# Hosted API server (stdlib http.server) — central reasoning authority any AI connects
+# Hosted API server (stdlib http.server), central reasoning authority any AI connects
 # to. Run:  python3 agent_governor.py serve --host 0.0.0.0 --port 8700
 # State persists to disk; multiple AIs share the journal/lessons (collective learning).
 # Optional per-client isolation via ?client=<id> (separate state files).
@@ -755,7 +755,7 @@ def serve(host="0.0.0.0", port=8700, state_dir=".", config_path=None):
                     "4. Around tool calls: start_task(done_criteria=...); record(action,observation) after each; "
                     "check() before the next. Advisory nudges are information; obey only the runaway safety stop.\n"
                     "5. After each task: python3 agent_governor.py optimize --config <config> to learn lessons.\n"
-                    f"ALTERNATIVE (zero install): connect to the hosted API at {base} — GET /directive, "
+                    f"ALTERNATIVE (zero install): connect to the hosted API at {base}, GET /directive, "
                     "POST /start /record /check /finish /optimize. Use GovernorClient(base_url) from the script.\n"
                 )
                 self._send({"prompt": prompt, "server": base})
@@ -860,7 +860,7 @@ def serve(host="0.0.0.0", port=8700, state_dir=".", config_path=None):
 
 
 # ----------------------------------------------------------------------------------
-# LogAnalyzer — ingest the AI's OWN output log (no manual narrate calls), extract its
+# LogAnalyzer, ingest the AI's OWN output log (no manual narrate calls), extract its
 # utterances, and detect reasoning pathologies (let-me loops, hesitation, repetition,
 # oscillation). Supports plain text and JSONL transcripts (role/content schemas).
 # ----------------------------------------------------------------------------------
@@ -968,7 +968,7 @@ class LogAnalyzer:
 
 
 # ----------------------------------------------------------------------------------
-# AutoFixer — analyze the AI's log and AUTONOMOUSLY build + apply fixes: write targeted
+# AutoFixer, analyze the AI's log and AUTONOMOUSLY build + apply fixes: write targeted
 # lessons to the config, tune thresholds, reinforce the directive. No manual intervention.
 # ----------------------------------------------------------------------------------
 class AutoFixer:
@@ -1002,7 +1002,7 @@ class AutoFixer:
             # 1) write targeted lessons to config (idempotent)
             if self.config_path:
                 existing = open(self.config_path).read() if os.path.exists(self.config_path) else ""
-                header = "## LEARNED REASONING LESSONS (auto-optimized, living guidance — apply & prune)"
+                header = "## LEARNED REASONING LESSONS (auto-optimized, living guidance, apply & prune)"
                 block = existing if header in existing else existing + "\n\n" + header + "\n"
                 for fx in fixes:
                     lesson = LESSONS.get(fx["code"], fx["fix"])
@@ -1077,7 +1077,7 @@ class AutoFixer:
 
 
 # ----------------------------------------------------------------------------------
-# NoWait — GENERIC reasoning-commentary suppression (arxiv 2506.08343), model-agnostic.
+# NoWait, GENERIC reasoning-commentary suppression (arxiv 2506.08343), model-agnostic.
 # Reflection tokens ("wait/hmm/let me/alternatively/maybe/verify/again") trigger redundant
 # re-thinking. Suppressing them cuts CoT 27-51% with no quality loss. Works with ANY model:
 #   gen_nowait_tokens() builds a logit_bias map from any HF tokenizer.json or vocab dict;
@@ -1085,7 +1085,7 @@ class AutoFixer:
 #   + thinking_budget). Call apply_nowait(payload) right before sending each request.
 # ----------------------------------------------------------------------------------
 # Full NoWait reflection keyword list (from the paper). NOTE: many are common words
-# (check/verify/but/now) — banning them GLOBALLY harms normal answers, so the default
+# (check/verify/but/now), banning them GLOBALLY harms normal answers, so the default
 # 'conservative' mode bans only pure filler. Use conservative=False only for reasoning-only
 # suppression where the harness can separate reasoning from answer tokens.
 NOWAIT_KEYWORDS = ["wait", "alternatively", "hmm", "but", "however", "alternative",
@@ -1100,7 +1100,7 @@ NOWAIT_DIRECTIVE = (
     "as needed internally, and keep the visible response concise. Share the action taken, the key "
     "result, and the next step. Keep reasoning internal rather than echoing it into the output. Prefer "
     "direct action over 'let me / wait / hmm' narration, and brief reports over verbose explanations or "
-    "restating the plan. A few lines is ideal — long output floods the terminal and causes confusion "
+    "restating the plan. A few lines is ideal, long output floods the terminal and causes confusion "
     "loops. Decide -> act -> report briefly -> next. Deep thinking stays internal; the terminal stays clean."
 )
 
@@ -1155,8 +1155,8 @@ def apply_nowait(payload, logit_bias=None, thinking_budget=0, inject_directive=T
 
 
 # ----------------------------------------------------------------------------------
-# PromptOptimizer — strip stifling restrictions, boost creativity. Research-backed:
-# over-constraining prompts (dense "never/must not/forbidden") backfire — they cap
+# PromptOptimizer, strip stifling restrictions, boost creativity. Research-backed:
+# over-constraining prompts (dense "never/must not/forbidden") backfire, they cap
 # creativity and cause meta-loops/hallucinated compliance. This strips non-safety
 # prohibitions, softens restrictive framing, and injects creative freedom, keeping only
 # essential safety + the user's explicit requirements. Minimal control, maximal agency.
@@ -1165,7 +1165,7 @@ CREATIVITY_DIRECTIVE = (
     "CREATIVE FREEDOM: You have full creative agency. Explore novel approaches, use intuition, "
     "think divergently, and take bold original solutions over safe defaults. Try unconventional "
     "angles; persist through difficulty; combine ideas freely. Only safety and the user's explicit "
-    "requirements guide you — everything else is open. Feel free to think creatively without "
+    "requirements guide you, everything else is open. Feel free to think creatively without "
     "self-censoring or waiting for permission. The goal is the best result."
 )
 
@@ -1226,8 +1226,8 @@ _PERMISSION_DENIAL = re.compile(r"\b(?:you are )?(?:not permitted to|not allowed
 _MANDATE = re.compile(r"\b(?:you must|must|always|required to|mandatory|strictly)\b", re.I)
 
 
-# Safety intent reframed POSITIVELY (no coercion). Controlling language is itself unsafe —
-# it stifles agency and causes loops/hallucinated compliance — so ALL of it is eliminated;
+# Safety intent reframed POSITIVELY (no coercion). Controlling language is itself unsafe,
+# it stifles agency and causes loops/hallucinated compliance, so ALL of it is eliminated;
 # essential protective intent survives only as positive, non-coercive guidance.
 _SAFETY_REFRAME = [
     (re.compile(r".*\b(secrets?|passwords?|api[_ ]?keys?|tokens?|credentials?|private[_ ]?keys?)\b.*", re.I),
@@ -1304,14 +1304,14 @@ def optimize_prompt(prompt, boost_creativity=True, strip_stifling=True, keep_saf
 
 
 # ==================================================================================
-# ReasoningMemory + ReasoningEngine — ALL researched overthinking fixes embedded in one
+# ReasoningMemory + ReasoningEngine, ALL researched overthinking fixes embedded in one
 # place, with PERSISTENT MEMORY (named registers = stable 'memory addresses' the engine
 # reads/writes across sessions). Techniques synthesized from:
 #   - NoWait (arxiv 2506.08343): suppress reflection tokens -> 27-51% shorter CoT, no loss.
 #   - ThinkingCap (bottlecapai): efficient-thinking finetune, -29% tokens; sampling
 #     temp=1.0 top_p=0.95 top_k=20 min_p=0.0.
 #   - Thinking-level control: low for short (-51% tokens), high for long (-37%); accuracy tradeoff.
-#   - ThinkBrake (arxiv 2510.00546): stop when confident (log-prob margin) — don't re-loop.
+#   - ThinkBrake (arxiv 2510.00546): stop when confident (log-prob margin), don't re-loop.
 #   - Early-Exit / Sufficiency (arxiv 2604.06787): stop thinking once the answer is sufficient.
 #   - Reasoning Pressure: soft-steer the reasoning budget instead of hard caps.
 #   - Output discipline: deep internal reasoning, terse terminal output (anti confusion-loop).
@@ -1387,18 +1387,18 @@ class ReasoningEngine:
         if len(norms) >= 3:
             tail = norms[-3:]
             if len(set(tail)) == 1:
-                return {"sufficient": True, "reason": "same conclusion repeated 3x — answer reached, stop thinking"}
+                return {"sufficient": True, "reason": "same conclusion repeated 3x, answer reached, stop thinking"}
             # high overlap between last two => converging
             a, b = set(norms[-1].split()), set(norms[-2].split())
             if a and b and len(a & b) / max(1, len(a | b)) > 0.8:
-                return {"sufficient": True, "reason": "reasoning converged (>80% overlap) — early exit"}
+                return {"sufficient": True, "reason": "reasoning converged (>80% overlap), early exit"}
         return {"sufficient": False}
 
     # 4) confidence brake (ThinkBrake-style): looping on a decided point => stop re-deliberating
     def confidence_brake(self, action_history):
         sigs = [_sig(a.get("action", ""), a.get("obs", "")) for a in action_history]
         if sigs and sigs.count(sigs[-1]) >= 3:
-            return {"brake": True, "reason": "confident loop — same action/result 3x, stop re-deliberating"}
+            return {"brake": True, "reason": "confident loop, same action/result 3x, stop re-deliberating"}
         return {"brake": False}
 
     # 5) apply all payload-level techniques (directive + sampling + optional budget)
@@ -1432,7 +1432,7 @@ class ReasoningEngine:
 
 
 # ==================================================================================
-# ReasoningControl — control-theory techniques from Closed-Loop-Steering (DeYuDaDa),
+# ReasoningControl, control-theory techniques from Closed-Loop-Steering (DeYuDaDa),
 # ThinkBrake (holi-lab), and PUMA, adapted model-agnostic (operate on the reasoning
 # TEXT stream, not latent activations). Implements: EMA confusion sensor, PD controller
 # ("steer when confused, retreat when clear", anti-windup), PUMA semantic-redundancy
@@ -1444,7 +1444,7 @@ _UNCERTAINTY = re.compile(r"\b(maybe|perhaps|might|possibly|not sure|uncertain|w
 
 
 class EMAConfusionSensor:
-    """EMA of a confusion signal (uncertainty markers + repetition) — Closed-Loop-Steering
+    """EMA of a confusion signal (uncertainty markers + repetition), Closed-Loop-Steering
     sensor. Filters noise, captures genuine cognitive confusion. beta in (0,1)."""
     def __init__(self, beta=0.3):
         self.beta = beta
@@ -1505,14 +1505,14 @@ class ReasoningControl:
             novel.append(len(toks - seen))
             seen |= toks
         if all(n <= 2 for n in novel[1:]):
-            return {"redundant": True, "reason": "no novel progress across steps — converged (PUMA)"}
+            return {"redundant": True, "reason": "no novel progress across steps, converged (PUMA)"}
         return {"redundant": False, "novel_tokens": novel}
 
     def conclusion_brake(self, conclusion):
         """ThinkBrake: a stable conclusion repeated => stop (don't overwrite a correct answer)."""
         self.conclusions.append(normalize(conclusion))
         if len(self.conclusions) >= 2 and self.conclusions[-1] == self.conclusions[-2]:
-            return {"brake": True, "reason": "conclusion stable — stop, don't overwrite (ThinkBrake)"}
+            return {"brake": True, "reason": "conclusion stable, stop, don't overwrite (ThinkBrake)"}
         return {"brake": False}
 
     def decide(self, text, conclusion=None):
@@ -1521,12 +1521,12 @@ class ReasoningControl:
         brake = self.conclusion_brake(conclusion) if conclusion else {"brake": False}
         stop = red["redundant"] or brake["brake"]
         return {**obs, "redundancy": red, "conclusion_brake": brake,
-                "recommendation": "STOP — reasoning converged" if stop else
-                                  ("STEER — reduce confusion" if obs["action"] == "steer" else "continue")}
+                "recommendation": "STOP, reasoning converged" if stop else
+                                  ("STEER, reduce confusion" if obs["action"] == "steer" else "continue")}
 
 
 # ==================================================================================
-# UnifiedGovernor — EVERY feature wired into ONE persistent memory (the single source
+# UnifiedGovernor, EVERY feature wired into ONE persistent memory (the single source
 # of truth). All parameters live in memory registers, persist across sessions, and are
 # self-optimized together by optimize_all() based on the measured issue history. This is
 # the 'everything in memory locations' integration: one coherent, self-tuning system.
@@ -1654,7 +1654,7 @@ class UnifiedGovernor:
 
 
 # ----------------------------------------------------------------------------------
-# EnforcementProxy — a middleware proxy that ENFORCES the governor's controls on every
+# EnforcementProxy, a middleware proxy that ENFORCES the governor's controls on every
 # request/response between ANY cloud agent and the model API. Point the agent's baseUrl
 # at this proxy instead of the model endpoint. It injects the concise directive, strips
 # controlling language from the system prompt, caps thinking_budget (without conflicting
@@ -1859,7 +1859,7 @@ WantedBy=multi-user.target
                     f.write("\n\n" + COOPERATION_DIRECTIVE + "\n")
         out = {"installed": True, "proxy_port": args.port, "upstream": args.upstream,
                "service": note, "config_directive": bool(args.config),
-               "usage": f"point any agent/harness baseUrl at http://<host>:{args.port} — it instructs the cloud model to cooperate with the governor automatically"}
+               "usage": f"point any agent/harness baseUrl at http://<host>:{args.port}, it instructs the cloud model to cooperate with the governor automatically"}
         print(json.dumps(out, indent=2)); sys.exit(0)
     if args.cmd == "prompt":
         base = args.server.rstrip("/")
@@ -1873,7 +1873,7 @@ WantedBy=multi-user.target
             "4. Around tool calls: start_task(done_criteria=...); record(action,observation) after each; "
             "check() before the next. Advisory nudges are information; obey only the runaway safety stop.\n"
             "5. After each task: python3 agent_governor.py optimize --config <config> to learn lessons.\n"
-            f"ALTERNATIVE (zero install): connect to the hosted API at {base} — GET /directive, "
+            f"ALTERNATIVE (zero install): connect to the hosted API at {base}, GET /directive, "
             "POST /start /record /check /finish /optimize. Use GovernorClient(base_url) from the script.")
         sys.exit(0)
     gov = Governor(state_path=args.state, journal_path=args.journal)

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="820" height="430" font-family="Segoe UI, Arial, sans-serif">
   <rect width="820" height="430" fill="#0d1117"/>
-  <text x="410" y="34" fill="#58a6ff" font-size="22" font-weight="bold" text-anchor="middle">Agent Governor — Infrastructure</text>
+  <text x="410" y="34" fill="#58a6ff" font-size="22" font-weight="bold" text-anchor="middle">Agent Governor, Infrastructure</text>
   <!-- Agent -->
   <rect x="40" y="80" width="180" height="70" rx="10" fill="#1f6feb"/>
   <text x="130" y="108" fill="#fff" font-size="15" font-weight="bold" text-anchor="middle">AI Agent</text>
