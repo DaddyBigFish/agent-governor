@@ -77,6 +77,64 @@ All combined in one file with persistent memory + a self-tuning loop.
 
 ---
 
+## 5-minute tutorial (live walkthrough)
+
+**Minute 1 — install.**
+```bash
+curl -fsSL https://raw.githubusercontent.com/DaddyBigFish/agent-governor/main/install.sh | bash
+```
+You now have `~/.agent-governor/agent_governor.py`. Check it:
+```bash
+python3 ~/.agent-governor/agent_governor.py engine-status
+```
+
+**Minute 2 — start the enforcement proxy** (use your own model API + key env var):
+```bash
+export MY_API_KEY="sk-..."   # your model API key
+python3 ~/.agent-governor/agent_governor.py proxy \
+    --port 8701 --upstream https://YOUR_MODEL_API/v1 --key-env MY_API_KEY
+```
+Leave it running. It now sits between any agent and the model.
+
+**Minute 3 — see the difference yourself.** Two terminals, same question:
+```bash
+# WITHOUT the governor (direct):
+curl -s https://YOUR_MODEL_API/v1/chat/completions -H "Authorization: Bearer $MY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"YOUR_MODEL","messages":[{"role":"user","content":"Explain debugging a 500 error"}],"max_tokens":2000}'
+
+# WITH the governor (through the proxy):
+curl -s http://localhost:8701/chat/completions -H "Authorization: Bearer $MY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"YOUR_MODEL","messages":[{"role":"user","content":"Explain debugging a 500 error"}],"max_tokens":2000}'
+```
+The proxy reply is terse and decisive; the direct reply is a verbose essay. Compare `usage.total_tokens`.
+
+**Minute 4 — wire your real agent.** In your agent/harness config, change the model `baseUrl`:
+```
+baseUrl: http://localhost:8701      # was https://YOUR_MODEL_API/v1
+```
+Restart the agent. Every request now gets the discipline automatically — no code changes.
+
+**Minute 5 — turn on autonomous self-tuning.** Point the daemon at your agent's log:
+```bash
+python3 ~/.agent-governor/agent_governor.py tune-daemon \
+    --log /path/to/agent/session.jsonl --interval 120
+```
+It now analyzes every 120s, detects drift, and permanently retunes itself. Check what it learned:
+```bash
+python3 ~/.agent-governor/agent_governor.py engine-status   # params, lessons, baseline
+```
+
+**Done.** Your agent thinks deeply but outputs tersely, no "let me" loops, and the system keeps
+itself tuned. To make the proxy + daemon survive reboots, run `install-all` (sets up a service):
+```bash
+python3 ~/.agent-governor/agent_governor.py install-all \
+    --upstream https://YOUR_MODEL_API/v1 --key-env MY_API_KEY
+```
+
+---
+
 ## Quick command reference
 
 ```bash
