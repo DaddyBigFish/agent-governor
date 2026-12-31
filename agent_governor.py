@@ -1748,6 +1748,51 @@ def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True
 
 
 # ----------------------------------------------------------------------------------
+# EnforcementDaemon — ALWAYS route the harness through the proxy, automatically. Watches
+# the harness config files, forces the model baseUrl to the proxy, reverts any drift, and
+# keeps the proxy service alive. No manual reconfiguration needed. Generic: any config
+# file with a baseUrl field, any model id.
+# ----------------------------------------------------------------------------------
+def enforce_routing(config_paths, proxy_url, model_id=None, interval=30, proxy_port=8701):
+    import glob
+    paths = []
+    for p in config_paths:
+        paths.extend(glob.glob(p))
+    fixes = 0
+    print(f"enforcing routing -> {proxy_url} on {len(paths)} config(s), model={model_id or 'all'}", flush=True)
+    while True:
+        for path in paths:
+            try:
+                d = json.load(open(path))
+            except Exception:
+                continue
+            changed = [False]
+            def walk(o):
+                if isinstance(o, dict):
+                    if "baseUrl" in o and (model_id is None or o.get("id") == model_id):
+                        if o["baseUrl"] != proxy_url:
+                            o["baseUrl"] = proxy_url; changed[0] = True
+                    for v in o.values():
+                        walk(v)
+                elif isinstance(o, list):
+                    for v in o:
+                        walk(v)
+            walk(d)
+            if changed[0]:
+                tmp = path + ".tmp"
+                json.dump(d, open(tmp, "w"), indent=1)
+                os.replace(tmp, path)
+                fixes += 1
+                print(json.dumps({"ts": time.time(), "enforced": path, "proxy": proxy_url}), flush=True)
+        # keep the proxy alive
+        alive = os.system(f"curl -s --max-time 3 http://127.0.0.1:{proxy_port}/ >/dev/null 2>&1") == 0
+        if not alive:
+            os.system("systemctl restart agent-governor-proxy 2>/dev/null")
+            print(json.dumps({"ts": time.time(), "proxy_restarted": True}), flush=True)
+        time.sleep(interval)
+
+
+# ----------------------------------------------------------------------------------
 # CLI
 # ----------------------------------------------------------------------------------
 def _cli():
@@ -1802,6 +1847,9 @@ def _cli():
     st2 = sub.add_parser("self-tune"); st2.add_argument("--log", required=True); st2.add_argument("--drift-factor", type=float, default=1.25)
     td = sub.add_parser("tune-daemon"); td.add_argument("--log", required=True); td.add_argument("--interval", type=int, default=120)
     td.add_argument("--drift-factor", type=float, default=1.25)
+    en = sub.add_parser("enforce"); en.add_argument("--config", nargs="+", required=True)
+    en.add_argument("--proxy", default="http://127.0.0.1:8701"); en.add_argument("--model", default=None)
+    en.add_argument("--interval", type=int, default=30); en.add_argument("--proxy-port", type=int, default=8701)
     us = sub.add_parser("unified-step"); us.add_argument("--action", required=True); us.add_argument("--observation", default="")
     us.add_argument("--thought", default=None); us.add_argument("--conclusion", default=None)
     sv = sub.add_parser("serve"); sv.add_argument("--host", default="0.0.0.0"); sv.add_argument("--port", type=int, default=8700)
@@ -1819,6 +1867,8 @@ def _cli():
         serve(args.host, args.port, args.state_dir, args.config); sys.exit(0)
     if args.cmd == "proxy":
         serve_proxy(args.port, args.upstream, args.key_env, enforce=not args.no_enforce); sys.exit(0)
+    if args.cmd == "enforce":
+        enforce_routing(args.config, args.proxy, args.model, args.interval, args.proxy_port); sys.exit(0)
     if args.cmd == "install-all":
         # SINGLE install: writes a systemd proxy service + injects cooperation directive into config.
         script = os.path.abspath(__file__)
