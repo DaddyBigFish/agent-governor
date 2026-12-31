@@ -1608,6 +1608,50 @@ class UnifiedGovernor:
                 "lessons": self.mem.read("lessons"),
                 "optimizations": len(self.mem.read("optimizations") or [])}
 
+    def self_tune(self, log_path, drift_factor=1.25):
+        """AUTONOMOUS self-correction: analyze the log, compare the issue rate to a persisted
+        baseline, and if it has drifted upward, permanently retune params + reset the baseline.
+        Keeps the system tuned and prevents straying. Idempotent and persistent."""
+        report = LogAnalyzer().analyze_file(log_path)
+        rate = report["total_issues"] / max(1, report["utterances"])
+        self.mem.append("issue_history", {"ts": time.time(), "issues": report["total_issues"],
+                                          "utterances": report["utterances"], "rate": round(rate, 3)})
+        self.mem.append("learning_curve", {"ts": time.time(), "rate": round(rate, 3)})
+        for p in report["pathologies"]:
+            self.mem.write("lessons", p["code"], p["fix"])
+        baseline = self.mem.read("optimal_settings", "baseline_rate")
+        action = "steady"
+        if baseline is None:
+            self.mem.write("optimal_settings", "baseline_rate", round(rate, 3))
+            action = "baseline-set"
+        elif rate > baseline * drift_factor:
+            # drifted upward -> permanently tighten detection + steer harder
+            g = self.params["governor"]; c = self.params["control"]
+            g["repeat_threshold"] = max(2, g["repeat_threshold"] - 1)
+            g["let_me_threshold"] = max(2, g["let_me_threshold"] - 1)
+            g["filler_limit"] = max(3, g["filler_limit"] - 1)
+            c["setpoint"] = max(0.1, round(c["setpoint"] - 0.05, 3))
+            self.mem.write("params", "governor", g)
+            self.mem.write("params", "control", c)
+            self.mem.write("optimal_settings", "baseline_rate", round(rate, 3))  # reset baseline
+            self.mem.append("optimizations", {"ts": time.time(), "kind": "drift-correction",
+                                              "rate": round(rate, 3), "prev_baseline": baseline})
+            action = "drift-corrected"
+        elif rate < baseline * 0.6:
+            # improved significantly -> relax to preserve flow, lower baseline permanently
+            g = self.params["governor"]; c = self.params["control"]
+            g["repeat_threshold"] = min(6, g["repeat_threshold"] + 1)
+            c["setpoint"] = min(0.4, round(c["setpoint"] + 0.05, 3))
+            self.mem.write("params", "governor", g)
+            self.mem.write("params", "control", c)
+            self.mem.write("optimal_settings", "baseline_rate", round(rate, 3))
+            self.mem.append("optimizations", {"ts": time.time(), "kind": "improvement-relax",
+                                              "rate": round(rate, 3)})
+            action = "improved-relaxed"
+        return {"action": action, "rate": round(rate, 3), "baseline": self.mem.read("optimal_settings", "baseline_rate"),
+                "issues": report["total_issues"], "params": self.params,
+                "pathologies": [p["code"] for p in report["pathologies"]]}
+
 
 # ----------------------------------------------------------------------------------
 # EnforcementProxy — a middleware proxy that ENFORCES the governor's controls on every
@@ -1755,6 +1799,9 @@ def _cli():
     mm = sub.add_parser("memory"); mm.add_argument("--register", default=None)
     sub.add_parser("unified-status")
     oa = sub.add_parser("optimize-all"); oa.add_argument("--log", default=None)
+    st2 = sub.add_parser("self-tune"); st2.add_argument("--log", required=True); st2.add_argument("--drift-factor", type=float, default=1.25)
+    td = sub.add_parser("tune-daemon"); td.add_argument("--log", required=True); td.add_argument("--interval", type=int, default=120)
+    td.add_argument("--drift-factor", type=float, default=1.25)
     us = sub.add_parser("unified-step"); us.add_argument("--action", required=True); us.add_argument("--observation", default="")
     us.add_argument("--thought", default=None); us.add_argument("--conclusion", default=None)
     sv = sub.add_parser("serve"); sv.add_argument("--host", default="0.0.0.0"); sv.add_argument("--port", type=int, default=8700)
@@ -1886,6 +1933,27 @@ WantedBy=multi-user.target
         out = UnifiedGovernor().status()
     elif args.cmd == "optimize-all":
         out = UnifiedGovernor().optimize_all(args.log)
+    elif args.cmd == "self-tune":
+        out = UnifiedGovernor().self_tune(args.log, args.drift_factor)
+    elif args.cmd == "tune-daemon":
+        u = UnifiedGovernor()
+        print(f"auto-tuning daemon: {args.log} every {args.interval}s (drift factor {args.drift_factor})", flush=True)
+        last = -1
+        try:
+            while True:
+                try:
+                    sz = os.path.getsize(args.log)
+                    if sz != last:
+                        r = u.self_tune(args.log, args.drift_factor)
+                        last = sz
+                        if r["action"] != "steady":
+                            print(json.dumps({"ts": time.time(), **{k: r[k] for k in ("action", "rate", "baseline", "issues")}}), flush=True)
+                except FileNotFoundError:
+                    pass
+                time.sleep(args.interval)
+        except KeyboardInterrupt:
+            pass
+        sys.exit(0)
     elif args.cmd == "unified-step":
         u = UnifiedGovernor()
         out = u.step(args.action, args.observation, thought=args.thought, conclusion=args.conclusion)
