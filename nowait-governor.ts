@@ -18,13 +18,17 @@ import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 const CONCISE_DIRECTIVE = [
-	"OUTPUT DISCIPLINE (keep full-depth internal reasoning, minimize terminal output):",
-	"Think as deeply as needed internally, but the visible response must be TERSE.",
-	"Output only: the action taken, the key result, and the next step. Nothing more.",
-	"Do NOT echo your reasoning into the output. No 'let me', no 'let's', no 'wait/hmm/actually',",
-	"no verbose explanations, no restating the plan, no repeating prior output. Few lines max.",
-	"Long output floods the terminal and causes confusion loops — keep it short and decisive.",
-	"Decide -> act -> report briefly -> next. Deep thinking stays internal; the terminal stays clean.",
+	"SHARED GOVERNOR CONFIGURATION (binding on both the local agent and the cloud model):",
+	"You operate under the agent-governor system and you FOLLOW its governance. This is not optional",
+	"and you do not substitute your own discretion for it. Both sides obey the same guidance:",
+	"(1) reason at full depth internally, keep visible output concise (action, key result, next step);",
+	"(2) act directly, no 'let me / wait / hmm / actually' narration; (3) move on once a point is decided,",
+	"no re-deliberation or loops; (4) pause and reassess on a stall or convergence signal;",
+	"(5) keep self-talk positive, free of coercion and control; (6) full creative freedom in HOW you",
+	"think and solve, explore and use intuition; (7) verify naturally, stop when genuinely done.",
+	"The governance binds your OUTPUT and DISCIPLINE, while your reasoning stays free and creative.",
+	"You follow the governor; you do not override it with your own freewill. Deep thinking stays",
+	"internal; the terminal stays clean. Both ends obey this same configuration.",
 ].join(" ");
 
 export default function (pi: ExtensionAPI) {

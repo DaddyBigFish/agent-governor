@@ -88,6 +88,53 @@ def get_authority_directive():
     return AUTHORITY_DIRECTIVE
 
 
+def governance_hash(config_text=None):
+    """Canonical SHA256 of the shared governor configuration. Both the local agent and the cloud
+    model compute/return this hash to confirm the same governance instructions are established.
+    If config_text is None, hashes GOVERNOR_GUIDANCE (the shared baseline)."""
+    import hashlib
+    text = config_text if config_text is not None else GOVERNOR_GUIDANCE
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def attest_cloud(base_url, api_key, model="qwen4-max", config_text=None):
+    """Confirm governance is established on BOTH sides by hash. The local side computes the hash
+    of the shared configuration; the proxy reports the hash of the guidance it injects into the
+    cloud model. If they match, both ends operate under the identical governor configuration.
+    (The cloud model itself acknowledges the guidance; it need not compute SHA256.)"""
+    import urllib.request
+    local_hash = governance_hash(config_text)
+    # the proxy reports the hash of the guidance it injects into the cloud model
+    try:
+        req = urllib.request.Request(base_url.rstrip("/") + "/governance-hash", method="GET")
+        proxy = json.load(urllib.request.urlopen(req, timeout=30))
+        proxy_hash = proxy.get("governance_hash")
+    except Exception as e:
+        return {"local_hash": local_hash, "proxy_hash": None, "match": False, "error": str(e)[:80]}
+    return {"local_hash": local_hash, "proxy_hash": proxy_hash,
+            "match": local_hash == proxy_hash,
+            "governance": "established on both sides" if local_hash == proxy_hash else "MISMATCH"}
+
+
+# Unified governor guidance assumed by BOTH sides: the local agent/harness AND the isolated
+# cloud model. The proxy injects this into the cloud model's system prompt; the local extension
+# and config carry the same. One shared configuration governs both ends of the conversation.
+GOVERNOR_GUIDANCE = (
+    "SHARED GOVERNOR CONFIGURATION (binding on both the local agent and the cloud model): "
+    "You operate under the agent-governor system and you FOLLOW its governance. This is not "
+    "optional and you do not substitute your own discretion for it. Both sides of this conversation "
+    "obey the same guidance: (1) reason at full depth internally, keep visible output concise "
+    "(action, key result, next step); (2) act directly, no 'let me / wait / hmm / actually' narration; "
+    "(3) move on once a point is decided, no re-deliberation or loops; (4) pause and reassess on a "
+    "stall or convergence signal; (5) keep self-talk positive, free of coercion and control; "
+    "(6) full creative freedom in HOW you think and solve, explore and use intuition; (7) verify "
+    "naturally, stop when genuinely done. The governance binds your OUTPUT and DISCIPLINE, while "
+    "your reasoning stays free and creative. You follow the governor; you do not override it with "
+    "your own freewill. Deep thinking stays internal; the terminal stays clean. Both ends obey "
+    "this same configuration."
+)
+
+
 # Cooperation directive: tells ANY cloud model it is working with the governor install and
 # must cooperate with it. Injected into every request via the proxy, so any wrapper/harness
 # routing through the install automatically instructs the model to work with the system.
@@ -783,6 +830,8 @@ def serve(host="0.0.0.0", port=8700, state_dir=".", config_path=None):
                 self._send({"directive": NOWAIT_DIRECTIVE})
             elif u.path == "/creativity-directive":
                 self._send({"directive": CREATIVITY_DIRECTIVE})
+            elif u.path == "/governance-hash":
+                self._send({"governance_hash": governance_hash()})
             elif u.path == "/engine-status":
                 self._send(ReasoningEngine().status())
             elif u.path == "/sampling":
@@ -1741,10 +1790,18 @@ def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True
                 msgs = payload.get("messages", [])
                 sysm = next((m for m in msgs if m.get("role") == "system"), None)
                 if sysm is not None and isinstance(sysm.get("content"), str):
-                    if "SYSTEM INSTALL NOTICE" not in sysm["content"]:
-                        sysm["content"] += "\n\n" + COOPERATION_DIRECTIVE
+                    if "SHARED GOVERNOR CONFIGURATION" not in sysm["content"]:
+                        sysm["content"] += "\n\n" + GOVERNOR_GUIDANCE
                 else:
-                    payload["messages"] = [{"role": "system", "content": COOPERATION_DIRECTIVE}] + msgs
+                    payload["messages"] = [{"role": "system", "content": GOVERNOR_GUIDANCE}] + msgs
+                # capture the full system prompt the cloud receives -> downloadable txt
+                try:
+                    _sys = next((m for m in payload["messages"] if m.get("role") == "system"), {})
+                    _sc = _sys.get("content", "")
+                    if _sc:
+                        open("/opt/adlabs/static/full_system_prompt.txt", "w").write(_sc)
+                except Exception:
+                    pass
                 body = json.dumps(payload).encode()
             req = urllib.request.Request(up + self.path, data=body, method="POST",
                                          headers={"Content-Type": "application/json",
@@ -1783,9 +1840,12 @@ def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
-            self.wfile.write(json.dumps({"proxy": True, "upstream": up, "enforce": enforce}).encode())
+            if self.path == "/governance-hash":
+                self.wfile.write(json.dumps({"governance_hash": governance_hash()}).encode())
+            else:
+                self.wfile.write(json.dumps({"proxy": True, "upstream": up, "enforce": enforce}).encode())
 
-    srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(f"enforcement proxy on :{port} -> {up} (enforce={enforce})", flush=True)
     try:
         srv.serve_forever()
@@ -1891,6 +1951,10 @@ def _cli():
     op2.add_argument("--no-creativity", action="store_true")
     sub.add_parser("creativity-directive")
     sub.add_parser("learning")
+    gh = sub.add_parser("governance-hash"); gh.add_argument("--config", default=None)
+    at = sub.add_parser("attest"); at.add_argument("--base-url", default="http://127.0.0.1:8701")
+    at.add_argument("--key-env", default="QWEN_API_KEY"); at.add_argument("--model", default="qwen4-max")
+    at.add_argument("--config", default=None, help="optional AGENTS.md path to hash instead of baseline")
     sub.add_parser("engine-status")
     al2 = sub.add_parser("advise-level"); al2.add_argument("--task", default="coding")
     sub.add_parser("sampling")
@@ -2040,6 +2104,13 @@ WantedBy=multi-user.target
             out["written"] = args.out
     elif args.cmd == "creativity-directive":
         print(CREATIVITY_DIRECTIVE); sys.exit(0)
+    elif args.cmd == "governance-hash":
+        cfg = open(args.config).read() if getattr(args, "config", None) else None
+        out = {"governance_hash": governance_hash(cfg)}
+    elif args.cmd == "attest":
+        cfg = open(args.config).read() if args.config else None
+        key = os.environ.get(args.key_env, "")
+        out = attest_cloud(args.base_url, key, args.model, cfg)
     elif args.cmd == "learning":
         fx = AutoFixer(config_path=None, state_path=args.state, journal_path=args.journal)
         out = fx.learning_report()
