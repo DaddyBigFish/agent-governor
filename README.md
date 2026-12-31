@@ -57,16 +57,19 @@ or declaring "done" without checking. Step/cost counters stay under limits the w
 Key loop-detection blind spot it fixes: exact hashing misses a stall whose observation carries a
 fresh timestamp / id / counter each call. It **normalizes volatile fields** before hashing.
 
-## What it manages
+## What it manages (light-touch — advisory, preserves creativity)
 | Category | Detects | Intervention |
 |---|---|---|
-| **Loop/thrash** | repeat-loop, oscillation, no-progress, stall, analysis-paralysis, hard-limits | stop / change approach / act now |
-| **Epistemic** | guessing (no evidence), unverified-claim (confabulation), false-done, circular-reasoning | ground decisions / verify claims / gate "done" |
-| **Goal/commitment** | goal-drift, scope-creep, sunk-cost, anchoring | refocus / drop extras / change approach / escalate |
+| **Loop/thrash** | repeat-loop, oscillation, no-progress, stall | gentle nudge: consider a fresh approach |
+| **"Let me" loops** | let-me-loop (same intention narrated repeatedly), hesitation-filler ("let me/hmm/actually wait" churn) | stop narrating, act decisively |
+| **Safety net** | extreme-repeat, generous step/time ceiling | the ONLY hard stop (anti-runway) |
 
-It enforces a reasoning protocol **OBSERVE → RESEARCH → DECIDE → ACT → VERIFY**, keeps an
-**evidence ledger** (claims need verification), **gates finish on a passing verification**, and
-emits a **self-audit checklist**.
+It deliberately does NOT cap research, judge decisions as "guessing", police claims, gate "done",
+or track goal-drift/anchoring — those restrictive rules backfire (limit creativity, cause meta-loops
+and hallucinated compliance). Nudges are INFORMATION, not commands; you keep full creative freedom.
+It journals issues and **continually self-optimizes** (tunes thresholds, writes lessons to config),
+and emits a gentle **self-audit checklist**. Use `narrate(text)` to feed it your inner monologue so
+it can catch "let me" loops; state intentions once, then act.
 
 ## Wire into any agent (import)
 ```python

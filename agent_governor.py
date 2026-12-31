@@ -70,6 +70,13 @@ creativity limit. When it triggers, pause and reassess or hand back to the human
 Reason freely toward the goal. Verify naturally when it matters. Stop when genuinely done —
 not because a rule says so, and not before the work is actually complete.
 
+DECISIVE ACTION — NO "LET ME" LOOPS. Do not narrate intentions repeatedly ("let me check… let me
+try… let me verify…"). State what you will do ONCE, then DO it, then move on. Narration is not
+progress. If you catch yourself writing "let me" about the same thing again, that is the loop —
+execute the action immediately instead of re-describing it. No "actually, wait", no "hmm, maybe
+I should" churn. Decide, act, observe, next. The governor flags let-me-loop / hesitation-filler;
+when it does, stop thinking out loud and take the action.
+
 CONTINUAL OPTIMIZATION. After each task, run the self-optimization cycle
 (python3 agent_governor.py optimize --config <your config>). It journals reasoning issues, finds
 recurring patterns, tunes its own detection thresholds, and writes durable lessons into the config
@@ -115,10 +122,38 @@ def _sig(action, observation):
     return hashlib.sha1((normalize(action) + "||" + normalize(observation)).encode()).hexdigest()[:16]
 
 
+# ----------------------------------------------------------------------------------
+# "let me" / hesitation-loop detection. Agents stall by NARRATING intentions repeatedly
+# ("let me check… let me try… let me verify…") instead of acting. We detect repeated
+# intentions and filler density, and push decisive action: state it once, DO it, move on.
+# ----------------------------------------------------------------------------------
+_HESITATION = re.compile(
+    r"\b(let me|let's|lets|let me just|i'll just|actually[, ]+wait|wait[, ]+actually|hmm+|"
+    r"i think i (should|need|will)|maybe i (should|need)|perhaps i|let me see|let me check|"
+    r"let me try|let me verify|let me look|let me re-?check|let me re-?run|let me confirm|"
+    r"i should (check|try|verify|look|confirm)|need to (check|try|verify))\b", re.I)
+_INTENTION = re.compile(r"\blet(?: me|'s| us)?\s+(?:just\s+)?([a-z][a-z\s'-]{2,60})", re.I)
+
+
+def extract_intention(text):
+    """Pull the verb-phrase intention out of a 'let me ...' statement, normalized."""
+    m = _INTENTION.search(text or "")
+    if not m:
+        return None
+    phrase = normalize(m.group(1))
+    phrase = re.sub(r"\b(the|a|an|this|that|it|again|now|just|to)\b", " ", phrase)
+    phrase = re.sub(r"\s+", " ", phrase).strip()
+    return phrase[:40] if phrase else None
+
+
+def hesitation_count(text):
+    return len(_HESITATION.findall(text or ""))
+
+
 class Governor:
     def __init__(self, state_path=None, repeat_threshold=3, extreme_repeat=8,
                  oscillation_window=6, no_progress_limit=4, repeat_window=16,
-                 journal_path=None):
+                 journal_path=None, let_me_threshold=2, hesitation_window=8, filler_limit=5):
         self.state_path = state_path
         self.journal_path = journal_path
         self.repeat_threshold = repeat_threshold      # advisory nudge after this many repeats
@@ -126,6 +161,9 @@ class Governor:
         self.oscillation_window = oscillation_window
         self.no_progress_limit = no_progress_limit
         self.repeat_window = repeat_window
+        self.let_me_threshold = let_me_threshold      # same intention narrated this many times => nudge
+        self.hesitation_window = hesitation_window    # recent narration lines to scan
+        self.filler_limit = filler_limit              # total hesitation markers => nudge
         self.state = self._load()
         # learned threshold overrides from the self-optimizer (persisted in state)
         tuned = self.state.get("tuned", {})
@@ -156,7 +194,7 @@ class Governor:
                     return json.load(f)
             except Exception:
                 pass
-        return {"task": None, "history": [], "tasks_done": 0}
+        return {"task": None, "history": [], "narration": [], "tasks_done": 0}
 
     def _save(self):
         if self.state_path:
@@ -172,6 +210,7 @@ class Governor:
                               "max_steps": max_steps, "max_minutes": max_minutes,
                               "done_criteria": done_criteria}
         self.state["history"] = []
+        self.state["narration"] = []
         self._save()
         return self.state["task"]
 
@@ -184,6 +223,7 @@ class Governor:
         self.state["tasks_done"] = self.state.get("tasks_done", 0) + 1
         self.state["task"] = None
         self.state["history"] = []
+        self.state["narration"] = []
         self._save()
         return {"finished": True, "note": note, "tasks_done": self.state["tasks_done"]}
 
@@ -212,6 +252,39 @@ class Governor:
 
     def act(self, action, observation="", progress=None):
         return self.record(action, observation, progress, kind="tool")
+
+    def narrate(self, text):
+        """Record the agent's reasoning/thought text so 'let me' loops can be detected.
+        Call this with the agent's inner monologue or plan text before it acts."""
+        intention = extract_intention(text)
+        self.state.setdefault("narration", []).append(
+            {"ts": time.time(), "text": normalize(text), "intention": intention,
+             "fillers": hesitation_count(text)})
+        self.state["narration"] = self.state["narration"][-100:]
+        self._save()
+        return intention
+
+    def _hesitation_notices(self):
+        """Detect 'let me' intention loops and hesitation-filler density. Advisory."""
+        notices = []
+        narr = self.state.get("narration", [])[-self.hesitation_window:]
+        if not narr:
+            return notices
+        intentions = [n["intention"] for n in narr if n["intention"]]
+        if intentions:
+            last = intentions[-1]
+            cnt = intentions.count(last)
+            if cnt >= self.let_me_threshold:
+                notices.append({"code": "let-me-loop", "severity": 2,
+                                "detail": f"Intention '{last}' narrated {cnt}x ('let me...' loop).",
+                                "advice": "Stop narrating. You've said 'let me " + last +
+                                          "' repeatedly — DO it once, then move on. Action, not narration."})
+        fillers = sum(n["fillers"] for n in narr)
+        if fillers >= self.filler_limit:
+            notices.append({"code": "hesitation-filler", "severity": 2,
+                            "detail": f"{fillers} hesitation markers ('let me/hmm/actually wait') recently.",
+                            "advice": "Be decisive. State the plan ONCE and execute it. Filler thoughts are not progress."})
+        return notices
 
     def claim(self, statement, evidence=None, verified=False):
         # Optional ledger, NOT enforced. Claims are never blocked or policed.
@@ -275,6 +348,9 @@ class Governor:
                 notices.append({"code": "stall", "severity": 2,
                                 "detail": "Identical result for several attempts.",
                                 "advice": "Repeating may not change it. Consider changing the input — your call."})
+
+        # --- 'let me' / hesitation loops (advisory) ---
+        notices.extend(self._hesitation_notices())
 
         if safety:
             code, reason, detail, advice = safety
@@ -345,6 +421,8 @@ class GovernedLoop:
                 return {"halted": False, "done": True, "answer": proposal.get("answer"), "steps": steps}
             action = proposal.get("action", "")
             observation = self.execute_tool(action, proposal.get("args", {}))
+            if proposal.get("thought") or proposal.get("narration"):
+                gov.narrate(proposal.get("thought") or proposal.get("narration"))
             gov.record(action, observation, progress=proposal.get("progress"),
                        kind=proposal.get("kind", "tool"))
             messages.append({"role": "assistant", "content": json.dumps(proposal)})
@@ -370,6 +448,8 @@ LESSONS = {
     "extreme-repeat": "A true runaway loop: stop immediately and change approach or escalate; never grind past it.",
     "safety-step-ceiling": "On reaching a step ceiling, pause and reassess the approach rather than continuing blindly.",
     "safety-time-ceiling": "On reaching a time ceiling, summarize progress and reassess or hand back; don't sink more time into a stuck path.",
+    "let-me-loop": "Stop narrating 'let me check/try/verify' repeatedly. State the intention once, execute it immediately, then move on. Action, not narration.",
+    "hesitation-filler": "Cut 'let me/hmm/actually wait/maybe I should' churn. Decide once and act decisively; filler thoughts are not progress.",
 }
 
 
@@ -508,6 +588,9 @@ class GovernorClient:
         return self._req("POST", "/record", dict(client=self.client_id, action=action,
                                                  observation=observation, progress=progress, kind=kind))
 
+    def narrate(self, text):
+        return self._req("POST", "/narrate", dict(client=self.client_id, text=text))
+
     def check(self):
         return self._req("POST", "/check", dict(client=self.client_id))
 
@@ -634,6 +717,8 @@ def serve(host="0.0.0.0", port=8700, state_dir=".", config_path=None):
                 elif u.path == "/record":
                     gov.record(b.get("action", ""), b.get("observation", ""),
                                b.get("progress"), b.get("kind", "tool")); out = {"recorded": True}
+                elif u.path == "/narrate":
+                    out = {"narrated": True, "intention": gov.narrate(b.get("text", ""))}
                 elif u.path == "/check":
                     out = gov.check()
                 elif u.path == "/finish":
@@ -677,6 +762,7 @@ def _cli():
     a = sub.add_parser("act"); a.add_argument("--action", required=True); a.add_argument("--observation", default="")
     a.add_argument("--progress", dest="progress", action="store_true", default=None)
     a.add_argument("--no-progress", dest="progress", action="store_false")
+    na = sub.add_parser("narrate"); na.add_argument("--text", required=True)
     rec = sub.add_parser("record"); rec.add_argument("--action", required=True); rec.add_argument("--observation", default="")
     rec.add_argument("--kind", default="tool"); rec.add_argument("--progress", dest="progress", action="store_true", default=None)
     rec.add_argument("--no-progress", dest="progress", action="store_false")
@@ -722,6 +808,8 @@ def _cli():
         gov.decide(args.option, args.rationale); out = {"decided": True}
     elif args.cmd == "act":
         gov.act(args.action, args.observation, args.progress); out = {"acted": True}
+    elif args.cmd == "narrate":
+        intent = gov.narrate(args.text); out = {"narrated": True, "intention": intent}
     elif args.cmd == "record":
         gov.record(args.action, args.observation, args.progress, args.kind); out = {"recorded": True}
     elif args.cmd == "check":
