@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="430" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="820" height="430" fill="#0d1117"/>
+  <text x="410" y="34" fill="#58a6ff" font-size="22" font-weight="bold" text-anchor="middle">Agent Governor — Infrastructure</text>
+  <!-- Agent -->
+  <rect x="40" y="80" width="180" height="70" rx="10" fill="#1f6feb"/>
+  <text x="130" y="108" fill="#fff" font-size="15" font-weight="bold" text-anchor="middle">AI Agent</text>
+  <text x="130" y="130" fill="#dbe9ff" font-size="12" text-anchor="middle">any wrapper / harness</text>
+  <!-- Proxy -->
+  <rect x="320" y="80" width="180" height="70" rx="10" fill="#238636"/>
+  <text x="410" y="105" fill="#fff" font-size="15" font-weight="bold" text-anchor="middle">Proxy :8701</text>
+  <text x="410" y="126" fill="#d6f5dd" font-size="11" text-anchor="middle">injects discipline</text>
+  <text x="410" y="141" fill="#d6f5dd" font-size="11" text-anchor="middle">filters filler</text>
+  <!-- Cloud -->
+  <rect x="600" y="80" width="180" height="70" rx="10" fill="#8957e5"/>
+  <text x="690" y="108" fill="#fff" font-size="15" font-weight="bold" text-anchor="middle">Cloud Model</text>
+  <text x="690" y="130" fill="#ece2ff" font-size="12" text-anchor="middle">thinks deeply, obeys</text>
+  <!-- arrows -->
+  <line x1="220" y1="115" x2="320" y2="115" stroke="#58a6ff" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="500" y1="115" x2="600" y2="115" stroke="#58a6ff" stroke-width="2" marker-end="url(#a)"/>
+  <text x="270" y="105" fill="#8b949e" font-size="10" text-anchor="middle">baseUrl</text>
+  <text x="550" y="105" fill="#8b949e" font-size="10" text-anchor="middle">+directive</text>
+  <!-- return -->
+  <path d="M 690 150 L 690 185 L 130 185 L 130 150" fill="none" stroke="#3fb950" stroke-width="2" marker-end="url(#a)"/>
+  <text x="410" y="178" fill="#3fb950" font-size="11" text-anchor="middle">terse response (filler removed)</text>
+  <!-- bottom services -->
+  <rect x="40" y="250" width="230" height="80" rx="10" fill="#21262d" stroke="#30363d"/>
+  <text x="155" y="278" fill="#f0883e" font-size="14" font-weight="bold" text-anchor="middle">Watch Daemon</text>
+  <text x="155" y="300" fill="#8b949e" font-size="11" text-anchor="middle">reads logs → detects issues</text>
+  <text x="155" y="316" fill="#8b949e" font-size="11" text-anchor="middle">self-tunes every 120s</text>
+  <rect x="300" y="250" width="220" height="80" rx="10" fill="#21262d" stroke="#30363d"/>
+  <text x="410" y="278" fill="#f0883e" font-size="14" font-weight="bold" text-anchor="middle">Memory (JSON)</text>
+  <text x="410" y="300" fill="#8b949e" font-size="11" text-anchor="middle">lessons · params · baseline</text>
+  <text x="410" y="316" fill="#8b949e" font-size="11" text-anchor="middle">persists across sessions</text>
+  <rect x="550" y="250" width="230" height="80" rx="10" fill="#21262d" stroke="#30363d"/>
+  <text x="665" y="278" fill="#f0883e" font-size="14" font-weight="bold" text-anchor="middle">API :8700</text>
+  <text x="665" y="300" fill="#8b949e" font-size="11" text-anchor="middle">/check /apply-payload</text>
+  <text x="665" y="316" fill="#8b949e" font-size="11" text-anchor="middle">/optimize-all /self-tune</text>
+  <line x1="155" y1="250" x2="155" y2="215" stroke="#f0883e" stroke-width="1.5" stroke-dasharray="4"/>
+  <line x1="270" y1="290" x2="300" y2="290" stroke="#f0883e" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="410" y="375" fill="#8b949e" font-size="12" text-anchor="middle">One Python file → 3 services. Point the agent's baseUrl at the proxy. Done.</text>
+  <text x="410" y="400" fill="#3fb950" font-size="13" font-weight="bold" text-anchor="middle">Result: deep reasoning stays internal · terminal stays terse · no "let me" loops</text>
+  <defs><marker id="a" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="#58a6ff"/></marker></defs>
+</svg>

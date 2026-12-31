@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="300" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="820" height="300" fill="#0d1117"/>
+  <text x="410" y="32" fill="#58a6ff" font-size="20" font-weight="bold" text-anchor="middle">Same model, same question — with vs without</text>
+  <rect x="30" y="60" width="370" height="200" rx="10" fill="#2d1215" stroke="#f85149"/>
+  <text x="215" y="88" fill="#f85149" font-size="15" font-weight="bold" text-anchor="middle">WITHOUT (direct)</text>
+  <text x="50" y="118" fill="#c9d1d9" font-size="12">"Hello! 👋 How's your day going?</text>
+  <text x="50" y="138" fill="#c9d1d9" font-size="12">Is there anything I can help with?"</text>
+  <text x="50" y="166" fill="#8b949e" font-size="12">• verbose filler</text>
+  <text x="50" y="186" fill="#8b949e" font-size="12">• "let me… wait… hmm" loops</text>
+  <text x="50" y="206" fill="#8b949e" font-size="12">• floods terminal → confusion</text>
+  <text x="50" y="234" fill="#f85149" font-size="14" font-weight="bold">2043 tokens</text>
+  <rect x="420" y="60" width="370" height="200" rx="10" fill="#12261e" stroke="#3fb950"/>
+  <text x="605" y="88" fill="#3fb950" font-size="15" font-weight="bold" text-anchor="middle">WITH (governor proxy)</text>
+  <text x="440" y="118" fill="#c9d1d9" font-size="12">"Hello."</text>
+  <text x="440" y="146" fill="#8b949e" font-size="12">• terse, decisive</text>
+  <text x="440" y="166" fill="#8b949e" font-size="12">• action → result → next step</text>
+  <text x="440" y="186" fill="#8b949e" font-size="12">• deep reasoning kept internal</text>
+  <text x="440" y="206" fill="#8b949e" font-size="12">• clean terminal, no loops</text>
+  <text x="440" y="234" fill="#3fb950" font-size="14" font-weight="bold">842 tokens  (−59%)</text>
+  <text x="410" y="285" fill="#8b949e" font-size="12" text-anchor="middle">The proxy adds one instruction; the model obeys. Intelligence unchanged — output disciplined.</text>
+</svg>
