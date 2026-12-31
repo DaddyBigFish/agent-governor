@@ -1,5 +1,25 @@
 # agent_governor.py — portable COMPREHENSIVE reasoning governor
 
+## Install anywhere (generic — any OS, any AI, no system specifics)
+**One file, Python 3.9+ stdlib only, no dependencies. Linux / macOS / Windows(WSL).**
+
+```bash
+# 1) one-line install (downloads the single script to ~/.agent-governor)
+curl -fsSL https://raw.githubusercontent.com/DaddyBigFish/agent-governor/main/install.sh | bash
+
+# 2) optional: enforce on ANY agent/harness via the proxy
+curl -fsSL https://raw.githubusercontent.com/DaddyBigFish/agent-governor/main/install.sh | bash -s -- \
+     --upstream https://YOUR_MODEL_API/v1 --key-env YOUR_API_KEY_ENV
+#    then point your agent's baseUrl at http://localhost:8701
+```
+Manual: download `agent_governor.py`, then
+`python3 agent_governor.py install-all --upstream https://YOUR_MODEL_API/v1 --key-env YOUR_API_KEY_ENV`.
+
+- **Any model/provider**: set `--upstream` to your OpenAI-compatible API.
+- **Cross-platform**: systemd if root+Linux, else a background process (no systemd required).
+- **Autonomous**: `watch` learns from logs; `optimize-all` self-tunes; memory in `~/.agent_governor_memory.json`.
+- **Replicable**: copy the one file anywhere, or use the curl installer. No system-specific paths.
+
 ## Replicate anywhere in seconds (3 ways)
 **One self-contained stdlib file. No deps. Works with any AI model.**
 
@@ -70,6 +90,30 @@ and hallucinated compliance). Nudges are INFORMATION, not commands; you keep ful
 It journals issues and **continually self-optimizes** (tunes thresholds, writes lessons to config),
 and emits a gentle **self-audit checklist**. Use `narrate(text)` to feed it your inner monologue so
 it can catch "let me" loops; state intentions once, then act.
+
+## NoWait — reasoning-commentary suppression (generic, any model)
+Based on **NoWait (arxiv 2506.08343)**: reflection tokens ("wait/hmm/let me/alternatively/maybe/
+verify/again") trigger redundant re-thinking; suppressing them cuts chain-of-thought **27–51% with
+no quality loss**. Built generically into the script:
+
+```python
+import agent_governor as ag
+# 1) build a logit_bias map for YOUR model's tokenizer (HF tokenizer.json)
+bias = ag.gen_nowait_tokens(tokenizer_path="tokenizer.json", conservative=True)
+# 2) rewrite ANY OpenAI-style request payload right before sending it
+payload = ag.apply_nowait(payload, logit_bias=bias, thinking_budget=4096)
+```
+- `gen_nowait_tokens(tokenizer_path=... | vocab=..., conservative=True)` → `{token_id: -100}`.
+  **conservative=True** bans only pure filler (hmm/uh/um/let me) — safe globally. `False` bans the
+  full keyword list (check/verify/but/now…) — use ONLY where reasoning is separated from answers.
+- `apply_nowait(payload, logit_bias, thinking_budget)` injects the concise directive into the system
+  message + applies logit_bias + caps thinking_budget. Idempotent; preserves user messages.
+- CLI: `nowait-tokens --tokenizer <path> [--full] [--out <file>]`, `nowait-payload --payload <json|->`,
+  `nowait-directive`. API: `POST /nowait-payload`, `POST /nowait-tokens`, `GET /nowait-directive`.
+- A ready pi extension (`nowait-governor.ts`) wires this into pi's `before_provider_request` hook.
+
+Output-side cleaning complements it: `strip_preamble()` removes "let me…" announcement sentences,
+`decisive_rewrite()` converts narration to direct action, and `self-fix`/`watch` learn from the log.
 
 ## Wire into any agent (import)
 ```python
