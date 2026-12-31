@@ -1758,9 +1758,15 @@ def enforce_routing(config_paths, proxy_url, model_id=None, interval=30, proxy_p
     paths = []
     for p in config_paths:
         paths.extend(glob.glob(p))
+    lock = os.path.expanduser("~/.agent_governor/enforced.lock")
+    os.makedirs(os.path.dirname(lock), exist_ok=True)
+    open(lock, "w").write(proxy_url)
     fixes = 0
     print(f"enforcing routing -> {proxy_url} on {len(paths)} config(s), model={model_id or 'all'}", flush=True)
     while True:
+        if not os.path.exists(lock):
+            print("enforcement lock removed (end called); stopping enforcer", flush=True)
+            return
         for path in paths:
             try:
                 d = json.load(open(path))
@@ -1796,6 +1802,9 @@ def enforce_routing(config_paths, proxy_url, model_id=None, interval=30, proxy_p
 # CLI
 # ----------------------------------------------------------------------------------
 def _cli():
+    # support 'python3 agent_governor.py --end' as an alias for the 'end' subcommand
+    if "--end" in sys.argv:
+        sys.argv = [sys.argv[0]] + ["end" if a == "--end" else a for a in sys.argv[1:]]
     p = argparse.ArgumentParser(description="Light-touch, model-agnostic reasoning companion (stall-observer, not rule-enforcer).")
     p.add_argument("--state", default=os.environ.get("GOVERNOR_STATE", ".governor.json"))
     p.add_argument("--journal", default=os.environ.get("GOVERNOR_JOURNAL", ".governor_journal.json"))
@@ -1850,6 +1859,9 @@ def _cli():
     en = sub.add_parser("enforce"); en.add_argument("--config", nargs="+", required=True)
     en.add_argument("--proxy", default="http://127.0.0.1:8701"); en.add_argument("--model", default=None)
     en.add_argument("--interval", type=int, default=30); en.add_argument("--proxy-port", type=int, default=8701)
+    sub.add_parser("end")
+    st3 = sub.add_parser("start"); st3.add_argument("--upstream", required=True); st3.add_argument("--key-env", default="MODEL_API_KEY")
+    st3.add_argument("--config", nargs="+", default=[]); st3.add_argument("--model", default=None); st3.add_argument("--port", type=int, default=8701)
     us = sub.add_parser("unified-step"); us.add_argument("--action", required=True); us.add_argument("--observation", default="")
     us.add_argument("--thought", default=None); us.add_argument("--conclusion", default=None)
     sv = sub.add_parser("serve"); sv.add_argument("--host", default="0.0.0.0"); sv.add_argument("--port", type=int, default=8700)
@@ -1869,6 +1881,25 @@ def _cli():
         serve_proxy(args.port, args.upstream, args.key_env, enforce=not args.no_enforce); sys.exit(0)
     if args.cmd == "enforce":
         enforce_routing(args.config, args.proxy, args.model, args.interval, args.proxy_port); sys.exit(0)
+    if args.cmd == "end":
+        # The ONLY way to disable enforcement: stop services, remove lock, revert baseUrl.
+        lock = os.path.expanduser("~/.agent_governor/enforced.lock")
+        if os.path.exists(lock):
+            os.remove(lock)
+        for svc in ("agent-governor-enforce", "agent-governor-proxy", "agent-governor-watch"):
+            os.system(f"systemctl stop {svc} 2>/dev/null")
+        out = {"ended": True, "note": "enforcement disabled; services stopped; lock removed. Run 'start' to re-enable."}
+        print(json.dumps(out, indent=2)); sys.exit(0)
+    if args.cmd == "start":
+        # Re-enable everything: proxy + enforcer + watch.
+        os.system(f"systemctl start agent-governor-proxy 2>/dev/null")
+        os.system(f"systemctl start agent-governor-watch 2>/dev/null")
+        os.system(f"systemctl start agent-governor-enforce 2>/dev/null")
+        lock = os.path.expanduser("~/.agent_governor/enforced.lock")
+        os.makedirs(os.path.dirname(lock), exist_ok=True)
+        open(lock, "w").write(f"http://127.0.0.1:{args.port}")
+        out = {"started": True, "proxy_port": args.port, "note": "enforcement active; only 'end' disables it"}
+        print(json.dumps(out, indent=2)); sys.exit(0)
     if args.cmd == "install-all":
         # SINGLE install: writes a systemd proxy service + injects cooperation directive into config.
         script = os.path.abspath(__file__)
