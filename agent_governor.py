@@ -188,6 +188,24 @@ def has_letme(text):
     return bool(_LETME_LEAD.search(text or ""))
 
 
+# inline filler cleaner for STREAMING fragments (small deltas, mid-sentence). Removes
+# reflection phrases without needing full sentences. Used on reasoning + content deltas.
+_INLINE_FILLER = re.compile(
+    r"\b(?:let me|let's|lets|let us|i'll|i will|i'm going to|i am going to)\s+(?:just\s+)?",
+    re.I)
+_INLINE_HESITATION = re.compile(
+    r"\b(?:actually[, ]+wait|wait[, ]+actually|hmm+|uh+|um+|erm+|"
+    r"maybe i (?:should|need|will)|perhaps i|i think i (?:should|need|will))\b[, ]*", re.I)
+
+
+def clean_filler(text):
+    if not text:
+        return text
+    t = _INLINE_HESITATION.sub("", text)
+    t = _INLINE_FILLER.sub("", t)
+    return t
+
+
 # A 'let me' PREAMBLE is a whole sentence whose only job is to announce an upcoming action
 # ("Let me check the GPU." followed by the actual tool call). It carries zero information.
 # Strip such sentences entirely so the action speaks for itself. Reverse-engineered from
@@ -1673,20 +1691,39 @@ def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True
             pass
 
         def _filter_response(self, data):
-            # strip 'let me' filler from assistant content (enforce output discipline)
+            # non-streaming JSON: strip filler from content AND reasoning_content
             try:
                 obj = json.loads(data)
                 for ch in obj.get("choices", []):
                     msg = ch.get("message") or {}
-                    c = msg.get("content")
-                    if isinstance(c, str):
-                        msg["content"] = strip_preamble(c)
-                    delta = ch.get("delta") or {}
-                    if isinstance(delta.get("content"), str):
-                        delta["content"] = strip_preamble(delta["content"])
+                    for k in ("content", "reasoning_content", "reasoning"):
+                        if isinstance(msg.get(k), str):
+                            msg[k] = strip_preamble(msg[k])
                 return json.dumps(obj).encode()
             except Exception:
                 return data
+
+        def _filter_sse_line(self, line):
+            # streaming: each 'data: {json}' chunk; clean content + reasoning deltas inline
+            if not line.startswith(b"data:"):
+                return line
+            payload = line[5:].strip()
+            if payload == b"[DONE]":
+                return line
+            try:
+                obj = json.loads(payload)
+                for ch in obj.get("choices", []):
+                    delta = ch.get("delta") or {}
+                    for k in ("content", "reasoning_content", "reasoning"):
+                        if isinstance(delta.get(k), str):
+                            delta[k] = clean_filler(delta[k])
+                    msg = ch.get("message") or {}
+                    for k in ("content", "reasoning_content", "reasoning"):
+                        if isinstance(msg.get(k), str):
+                            msg[k] = clean_filler(msg[k])
+                return b"data: " + json.dumps(obj).encode() + b"\n"
+            except Exception:
+                return line
 
         def do_POST(self):
             n = int(self.headers.get("Content-Length", 0))
@@ -1696,13 +1733,11 @@ def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True
             except Exception:
                 payload = None
             if enforce and payload and "messages" in payload:
-                # strip controlling language from system prompt + inject concise directive
                 for m in payload["messages"]:
                     if m.get("role") == "system" and isinstance(m.get("content"), str):
                         m["content"] = optimize_prompt(m["content"], boost_creativity=False,
                                                        strip_stifling=True)["optimized"]
                 payload = uni.engine.apply_payload(payload, thinking_budget=0, use_sampling=True)
-                # instruct the cloud model it is working with the governor install (cooperate)
                 msgs = payload.get("messages", [])
                 sysm = next((m for m in msgs if m.get("role") == "system"), None)
                 if sysm is not None and isinstance(sysm.get("content"), str):
@@ -1716,13 +1751,24 @@ def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True
                                                   "Authorization": self.headers.get("Authorization", "Bearer " + key)})
             try:
                 resp = urllib.request.urlopen(req, timeout=300)
-                data = resp.read()
-                if enforce:
-                    data = self._filter_response(data)
-                self.send_response(resp.status)
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(data)
+                ctype = resp.headers.get("Content-Type", "")
+                if enforce and "text/event-stream" in ctype:
+                    # STREAMING: forward SSE chunk-by-chunk, cleaning each delta
+                    self.send_response(resp.status)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Cache-Control", "no-cache")
+                    self.end_headers()
+                    for raw in resp:
+                        self.wfile.write(self._filter_sse_line(raw.rstrip(b"\n")) + b"\n")
+                        self.wfile.flush()
+                else:
+                    data = resp.read()
+                    if enforce:
+                        data = self._filter_response(data)
+                    self.send_response(resp.status)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(data)
             except urllib.error.HTTPError as e:
                 self.send_response(e.code)
                 self.send_header("Content-Type", "application/json")
