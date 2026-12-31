@@ -55,7 +55,7 @@ import time
 AUTHORITY_DIRECTIVE = """=== REASONING AWARENESS (LIGHT TOUCH — PRESERVES CREATIVITY) ===
 You have FULL creative freedom. Explore, research as much as you need, use intuition, persist,
 and take novel approaches. Nothing here caps your thinking, forces premature action, or polices
-your reasoning style. Do not loop on satisfying rules or fabricate compliance — solve the task.
+your reasoning style. Solve the task directly rather than looping on rules.
 
 agent_governor.py is a gentle STALL-OBSERVER, not a rule-enforcer. It watches only for OBJECTIVE
 repetition: the same action giving the same result repeatedly, or bouncing between two states.
@@ -64,25 +64,23 @@ A nudge is INFORMATION, not a command — use your judgment. You may continue if
 reason; you may change approach if the nudge rings true.
 
 The ONLY hard stop is a runaway SAFETY NET (a generous step/time ceiling, or extreme identical
-repetition) so a truly stuck loop cannot burn resources forever. That is a safety floor, not a
+repetition) so a truly stuck loop stops before burning resources endlessly. That is a safety floor, not a
 creativity limit. When it triggers, pause and reassess or hand back to the human.
 
 Reason freely toward the goal. Verify naturally when it matters. Stop when genuinely done —
 not because a rule says so, and not before the work is actually complete.
 
-DECISIVE ACTION — NO "LET ME". NEVER write "let me", "let's", "I'll check", "I will try", or similar
-narration filler. It is forbidden. Do not describe what you are about to do — just DO it, or state
-the action plainly ("Checking the GPU." not "Let me check the GPU."). State an intention ONCE at most,
-then execute. No "actually, wait", no "hmm, maybe I should" churn. If you catch yourself typing
-"let me", delete it and take the action instead. Decide, act, observe, next. The governor flags
-let-me-filler / let-me-loop / hesitation-filler; when it does, stop narrating and act immediately.
+DECISIVE ACTION — act directly. Prefer acting over narrating: instead of "let me check the GPU",
+simply check it, or state it plainly ("Checking the GPU."). State an intention once, then execute.
+Skip "actually, wait" and "hmm, maybe I should" churn — decide, act, observe, next. The governor
+notices let-me-filler / let-me-loop / hesitation-filler and gently invites you back to direct action.
 
 CONTINUAL OPTIMIZATION. After each task, run the self-optimization cycle
 (python3 agent_governor.py optimize --config <your config>). It journals reasoning issues, finds
 recurring patterns, tunes its own detection thresholds, and writes durable lessons into the config
 so the same issues recur less. Treat the learned-lessons section as living guidance: apply it,
 refine it, and prune stale entries. The aim is fewer reasoning issues over time WITHOUT adding
-restrictive rules — optimize methods, don't constrain creativity.
+restrictive rules — optimize methods, preserve creativity.
 === END REASONING AWARENESS ==="""
 
 
@@ -94,13 +92,13 @@ def get_authority_directive():
 # must cooperate with it. Injected into every request via the proxy, so any wrapper/harness
 # routing through the install automatically instructs the model to work with the system.
 COOPERATION_DIRECTIVE = (
-    "SYSTEM INSTALL NOTICE: You are operating with the agent-governor reasoning system installed. "
-    "It manages your reasoning discipline and output. Cooperate with it fully: (1) reason at full "
-    "depth internally but keep visible output TERSE — action, key result, next step only; (2) never "
-    "narrate 'let me / let's / wait / hmm / actually' — act directly; (3) do not re-deliberate a decided "
-    "point or loop on the same action; (4) when the governor signals a stall or convergence, stop and "
-    "move on; (5) no controlling/coercive self-talk. The governor is your reasoning co-pilot — work "
-    "with it, not against it. Deep thinking stays internal; the terminal stays clean."
+    "SYSTEM INSTALL NOTICE: You are working alongside the agent-governor reasoning system, a friendly "
+    "co-pilot for clear, efficient thinking. It invites you to: (1) reason at full depth internally "
+    "while keeping visible output concise — action, key result, next step; (2) act directly rather than "
+    "narrating 'let me / wait / hmm'; (3) move on once a point is decided instead of re-deliberating; "
+    "(4) pause and reassess when the governor notices a stall or convergence; (5) keep self-talk "
+    "positive and free of coercion. Deep thinking stays internal; the terminal stays clean. "
+    "You retain full judgment and creative freedom throughout."
 )
 
 
@@ -1099,11 +1097,11 @@ NOWAIT_FILLER = ["hmm", "hmmm", "uh", "um", "erm", "uhh", "umm", "ah", "oh",
 
 NOWAIT_DIRECTIVE = (
     "OUTPUT DISCIPLINE (keep full-depth internal reasoning, minimize terminal output): Think as deeply "
-    "as needed internally, but the visible response must be TERSE. Output only the action taken, the key "
-    "result, and the next step. Do NOT echo reasoning into the output. No 'let me', 'let\'s', 'wait', "
-    "'hmm', 'actually', no verbose explanations, no restating the plan, no repeating prior output. Few "
-    "lines max. Long output floods the terminal and causes confusion loops — keep it short and decisive. "
-    "Decide -> act -> report briefly -> next. Deep thinking stays internal; the terminal stays clean."
+    "as needed internally, and keep the visible response concise. Share the action taken, the key "
+    "result, and the next step. Keep reasoning internal rather than echoing it into the output. Prefer "
+    "direct action over 'let me / wait / hmm' narration, and brief reports over verbose explanations or "
+    "restating the plan. A few lines is ideal — long output floods the terminal and causes confusion "
+    "loops. Decide -> act -> report briefly -> next. Deep thinking stays internal; the terminal stays clean."
 )
 
 
@@ -1167,8 +1165,8 @@ CREATIVITY_DIRECTIVE = (
     "CREATIVE FREEDOM: You have full creative agency. Explore novel approaches, use intuition, "
     "think divergently, and take bold original solutions over safe defaults. Try unconventional "
     "angles; persist through difficulty; combine ideas freely. Only safety and the user's explicit "
-    "requirements bind you — everything else is open. Do not self-censor or wait for permission to "
-    "think creatively. The goal is the best result, not rule-compliance."
+    "requirements guide you — everything else is open. Feel free to think creatively without "
+    "self-censoring or waiting for permission. The goal is the best result."
 )
 
 # restrictive / stifling language (non-safety). High density => prompt is stifling creativity.
