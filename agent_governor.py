@@ -1137,6 +1137,13 @@ class AutoFixer:
     def learning_report(self):
         h = self._load_history()
         if not h:
+            try:
+                import os as _os
+                m = json.load(open(_os.path.expanduser('~/.agent_governor_memory.json')))
+                h = m.get('learning_curve', [])
+            except Exception:
+                h = []
+        if not h:
             return {"samples": 0, "note": "no learning data yet"}
         return {"samples": len(h), "first_rate": h[0]["rate"], "latest_rate": h[-1]["rate"],
                 "improving": h[-1]["rate"] < h[0]["rate"],
