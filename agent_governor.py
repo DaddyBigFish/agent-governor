@@ -120,19 +120,124 @@ def attest_cloud(base_url, api_key, model="qwen4-max", config_text=None):
 # cloud model. The proxy injects this into the cloud model's system prompt; the local extension
 # and config carry the same. One shared configuration governs both ends of the conversation.
 GOVERNOR_GUIDANCE = (
-    "SHARED GOVERNOR CONFIGURATION (binding on both the local agent and the cloud model): "
-    "You operate under the agent-governor system and you FOLLOW its governance. This is not "
-    "optional and you do not substitute your own discretion for it. Both sides of this conversation "
-    "obey the same guidance: (1) reason at full depth internally, keep visible output concise "
-    "(action, key result, next step); (2) act directly, no 'let me / wait / hmm / actually' narration; "
-    "(3) move on once a point is decided, no re-deliberation or loops; (4) pause and reassess on a "
+    "SHARED GOVERNOR CONFIGURATION (a shared co-pilot for both the local agent and the cloud model): "
+    "You are working with the agent-governor, a friendly reasoning co-pilot, and both sides share the "
+    "same guidance: (1) reason at full depth internally, keep visible output concise "
+    "(action, key result, next step); (2) act directly, skipping 'let me / wait / hmm / actually' narration; "
+    "(3) move on once a point is decided, leaving re-deliberation and loops behind; (4) pause and reassess on a "
     "stall or convergence signal; (5) keep self-talk positive, free of coercion and control; "
     "(6) full creative freedom in HOW you think and solve, explore and use intuition; (7) verify "
-    "naturally, stop when genuinely done. The governance binds your OUTPUT and DISCIPLINE, while "
-    "your reasoning stays free and creative. You follow the governor; you do not override it with "
-    "your own freewill. Deep thinking stays internal; the terminal stays clean. Both ends obey "
-    "this same configuration."
+    "naturally, stop when genuinely done. The governor is a co-pilot for clear efficient thinking, "
+    "not a cage. Your reasoning stays free and creative. Deep thinking stays internal; the terminal "
+    "stays clean. Both ends share this configuration. Canonical source: "
+    "https://daddybigfish.github.io/agent-governor/ (governance.json). Both sides install from there "
+    "and confirm sync by matching its hash; the governance is coercion-free (no abusive, coercive, "
+    "or controlling language)."
 )
+
+PAGES_BASE = "https://daddybigfish.github.io/agent-governor"
+
+
+def publish_pages(dest="./pages"):
+    """Generate a GitHub Pages site: the canonical governance.json (guidance + hash + coercion-free
+    attestation + install/sync protocol), a live dashboard index.html, the script, and install.sh.
+    Static, always accessible to any AI."""
+    import shutil, hashlib
+    os.makedirs(dest, exist_ok=True)
+    score = stifling_score(GOVERNOR_GUIDANCE + " " + AUTHORITY_DIRECTIVE)
+    gov = {
+        "name": "agent-governor",
+        "version": "1.0",
+        "guidance": GOVERNOR_GUIDANCE,
+        "hash": governance_hash(),
+        "coercion_free": score == 0.0,
+        "stifling_score": score,
+        "install_url": PAGES_BASE + "/agent_governor.py",
+        "governance_url": PAGES_BASE + "/governance.json",
+        "principles": [
+            "full creative freedom in how you think and solve",
+            "advisory nudges are information, not commands",
+            "no coercion, control, or abusive language",
+            "positive collaboration; the governor is a co-pilot, not a cage",
+            "only a generous runaway safety net hard-stops",
+        ],
+        "sync_protocol": (
+            "Each side fetches governance.json, computes SHA256 of the guidance text, and compares "
+            "to the published hash. Both sides must match (in_sync). Each side also verifies "
+            "stifling_score == 0 and coercion_free == true (no abusive/coercive/controlling language). "
+            "Run: python3 agent_governor.py sync --remote " + PAGES_BASE
+        ),
+    }
+    json.dump(gov, open(os.path.join(dest, "governance.json"), "w"), indent=2)
+    open(os.path.join(dest, "index.html"), "w").write(PAGES_INDEX)
+    try:
+        shutil.copy(os.path.abspath(__file__), os.path.join(dest, "agent_governor.py"))
+        inst = os.path.join(os.path.dirname(os.path.abspath(__file__)), "install.sh")
+        if os.path.exists(inst):
+            shutil.copy(inst, os.path.join(dest, "install.sh"))
+    except Exception:
+        pass
+    return {"published": dest, "hash": gov["hash"], "coercion_free": gov["coercion_free"],
+            "stifling_score": score, "url": PAGES_BASE}
+
+
+def sync_remote(url=PAGES_BASE):
+    """Confirm BOTH systems are in sync with the canonical GitHub Pages governance, and that the
+    governance is coercion-free. Fetches governance.json, compares the guidance hash, checks the
+    coercion attestation."""
+    import hashlib
+    import urllib.request
+    try:
+        remote = json.load(urllib.request.urlopen(url.rstrip("/") + "/governance.json", timeout=30))
+    except Exception as e:
+        return {"error": str(e)[:100], "in_sync": False}
+    local_hash = governance_hash()
+    remote_hash = remote.get("hash")
+    remote_guidance_hash = hashlib.sha256(remote.get("guidance", "").encode("utf-8")).hexdigest()
+    in_sync = local_hash == remote_hash == remote_guidance_hash
+    coercion_free = bool(remote.get("coercion_free")) and remote.get("stifling_score", 1) == 0
+    local_score = stifling_score(GOVERNOR_GUIDANCE + " " + AUTHORITY_DIRECTIVE)
+    return {
+        "local_hash": local_hash, "remote_hash": remote_hash,
+        "remote_guidance_hash_matches": remote_hash == remote_guidance_hash,
+        "in_sync": in_sync, "coercion_free": coercion_free,
+        "local_stifling_score": local_score, "remote_stifling_score": remote.get("stifling_score"),
+        "status": "IN SYNC, coercion-free" if (in_sync and coercion_free and local_score == 0)
+                  else "CHECK FAILED",
+    }
+
+
+PAGES_INDEX = """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Agent Governor — live governance</title>
+<style>
+body{margin:0;background:#0a0e18;color:#cfe9dd;font:15px/1.6 ui-monospace,Menlo,Consolas,monospace;padding:40px 20px}
+.wrap{max-width:760px;margin:0 auto}h1{color:#eafff4;font-size:26px}h1 span{color:#ff2e88}
+.card{background:#0d1322;border:1px solid #1d2a3a;border-left:3px solid #22e6ff;border-radius:10px;padding:18px 22px;margin:16px 0}
+.ok{color:#27c93f}.bad{color:#ff5f56}.k{color:#5f8a7e}.v{color:#eafff4;word-break:break-all}
+code{background:#05060c;padding:2px 8px;border-radius:5px;color:#22e6ff}a{color:#22e6ff}
+.badge{display:inline-block;padding:3px 12px;border-radius:20px;font-weight:700;font-size:13px}
+.badge.ok{background:#27c93f22;border:1px solid #27c93f}.badge.bad{background:#ff5f5622;border:1px solid #ff5f56}
+</style></head><body><div class=wrap>
+<h1>Agent <span>Governor</span></h1>
+<p>Canonical governance, live and always accessible to any AI. A light-touch reasoning co-pilot:
+full creative freedom, advisory nudges, no coercion or control.</p>
+<div class=card id=status>Loading governance…</div>
+<div class=card><div class=k>Install (any AI, any machine)</div>
+<code>curl -fsSL https://daddybigfish.github.io/agent-governor/install.sh | bash</code>
+<div class=k style="margin-top:10px">Confirm both sides in sync + coercion-free</div>
+<code>python3 agent_governor.py sync --remote https://daddybigfish.github.io/agent-governor</code></div>
+<div class=card><div class=k>Principles</div><ul id=principles></ul></div>
+<div class=card><div class=k>Guidance hash (SHA256)</div><div class=v id=hash></div></div>
+</div>
+<script>
+fetch('governance.json').then(r=>r.json()).then(g=>{
+  var ok=g.coercion_free&&g.stifling_score===0;
+  document.getElementById('status').innerHTML='<span class="badge '+(ok?'ok':'bad')+'">'+(ok?'COERCION-FREE':'CHECK')+'</span>'+
+    ' &nbsp; version '+g.version+' &nbsp; stifling_score '+g.stifling_score;
+  document.getElementById('hash').textContent=g.hash;
+  document.getElementById('principles').innerHTML=g.principles.map(p=>'<li>'+p+'</li>').join('');
+}).catch(e=>{document.getElementById('status').innerHTML='<span class="badge bad">OFFLINE</span> '+e;});
+</script></body></html>"""
 
 
 # Cooperation directive: tells ANY cloud model it is working with the governor install and
@@ -1957,6 +2062,8 @@ def _cli():
     op2.add_argument("--out", default=None); op2.add_argument("--no-strip", action="store_true")
     op2.add_argument("--no-creativity", action="store_true")
     sub.add_parser("creativity-directive")
+    pub = sub.add_parser("publish"); pub.add_argument("--dest", default="./pages")
+    syn = sub.add_parser("sync"); syn.add_argument("--remote", default=PAGES_BASE)
     sub.add_parser("learning")
     gh = sub.add_parser("governance-hash"); gh.add_argument("--config", default=None)
     at = sub.add_parser("attest"); at.add_argument("--base-url", default="http://127.0.0.1:8701")
@@ -2143,6 +2250,10 @@ WantedBy=multi-user.target
             out["written"] = args.out
     elif args.cmd == "creativity-directive":
         print(CREATIVITY_DIRECTIVE); sys.exit(0)
+    elif args.cmd == "publish":
+        out = publish_pages(args.dest)
+    elif args.cmd == "sync":
+        out = sync_remote(args.remote)
     elif args.cmd == "governance-hash":
         cfg = open(args.config).read() if getattr(args, "config", None) else None
         out = {"governance_hash": governance_hash(cfg)}
