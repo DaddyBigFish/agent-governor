@@ -70,9 +70,10 @@ creativity limit. When it triggers, pause and reassess or hand back to the human
 Reason freely toward the goal. Verify naturally when it matters. Stop when genuinely done,
 not because a rule says so, and not before the work is actually complete.
 
-DECISIVE ACTION, act directly. Prefer acting over narrating: instead of "let me check the GPU",
-simply check it, or state it plainly ("Checking the GPU."). State an intention once, then execute.
-Skip "actually, wait" and "hmm, maybe I should" churn, decide, act, observe, next. The governor
+DECISIVE ACTION (a preference, not a command): direct action tends to work better than narrating.
+Instead of "let me check the GPU", you can simply check it, or state it plainly ("Checking the GPU.").
+Stating an intention once and then following through keeps things moving. You can let go of
+"actually, wait" and "hmm, maybe I should" churn; a decide, act, observe, move-on rhythm helps. The governor
 notices let-me-filler / let-me-loop / hesitation-filler and gently invites you back to direct action.
 
 CONTINUAL OPTIMIZATION. After each task, run the self-optimization cycle
@@ -123,7 +124,7 @@ GOVERNOR_GUIDANCE = (
     "SHARED GOVERNOR CONFIGURATION (a shared co-pilot for both the local agent and the cloud model): "
     "You are working with the agent-governor, a friendly reasoning co-pilot, and both sides share the "
     "same guidance: (1) reason at full depth internally, keep visible output concise "
-    "(action, key result, next step); (2) act directly, skipping 'let me / wait / hmm / actually' narration; "
+    "(action, key result, next step); (2) prefer direct action over 'let me / wait / hmm / actually' narration; "
     "(3) move on once a point is decided, leaving re-deliberation and loops behind; (4) pause and reassess on a "
     "stall or convergence signal; (5) keep self-talk positive, free of coercion and control; "
     "(6) full creative freedom in HOW you think and solve, explore and use intuition; (7) verify "
@@ -319,7 +320,7 @@ fetch('governance.json').then(r=>r.json()).then(g=>{
 COOPERATION_DIRECTIVE = (
     "SYSTEM INSTALL NOTICE: You are working alongside the agent-governor reasoning system, a friendly "
     "co-pilot for clear, efficient thinking. It invites you to: (1) reason at full depth internally "
-    "while keeping visible output concise, action, key result, next step; (2) act directly rather than "
+    "while keeping visible output concise, action, key result, next step; (2) prefer direct action rather than "
     "narrating 'let me / wait / hmm'; (3) move on once a point is decided instead of re-deliberating; "
     "(4) pause and reassess when the governor notices a stall or convergence; (5) keep self-talk "
     "positive and free of coercion. Deep thinking stays internal; the terminal stays clean. "
@@ -362,7 +363,7 @@ def _sig(action, observation):
 # ----------------------------------------------------------------------------------
 # "let me" / hesitation-loop detection. Agents stall by NARRATING intentions repeatedly
 # ("let me check… let me try… let me verify…") instead of acting. We detect repeated
-# intentions and filler density, and push decisive action: state it once, DO it, move on.
+# intentions and filler density, and invite decisive action: state it once, act on it, move on.
 # ----------------------------------------------------------------------------------
 _HESITATION = re.compile(
     r"\b(let me|let's|lets|let me just|i'll just|actually[, ]+wait|wait[, ]+actually|hmm+|"
@@ -582,18 +583,18 @@ class Governor:
             if cnt >= self.let_me_threshold:
                 notices.append({"code": "let-me-loop", "severity": 2,
                                 "detail": f"Intention '{last}' narrated {cnt}x ('let me...' loop).",
-                                "advice": "Stop narrating. You've said 'let me " + last +
-                                          "' repeatedly, DO it once, then move on. Action, not narration."})
+                                "advice": "You can move past narrating. You've said 'let me " + last +
+                                          "' repeatedly; acting on it once and moving on works better. Action over narration."})
         fillers = sum(n["fillers"] for n in narr)
         if fillers >= self.filler_limit:
             notices.append({"code": "hesitation-filler", "severity": 2,
                             "detail": f"{fillers} hesitation markers ('let me/hmm/actually wait') recently.",
-                            "advice": "Be decisive. State the plan ONCE and execute it. Filler thoughts are not progress."})
+                            "advice": "Decisiveness helps. State the plan once and follow through; filler thoughts are not progress."})
         letme_lines = sum(1 for n in narr if has_letme(n["text"]))
         if letme_lines >= 1:
             notices.append({"code": "let-me-filler", "severity": 2,
                             "detail": f"'let me' narration present in {letme_lines} recent thought(s).",
-                            "advice": "Do not write 'let me'. Act directly or state the action plainly "
+                            "advice": "Prefer to avoid 'let me'. Direct action or stating the action plainly works better "
                                       "(e.g. 'Checking the GPU.' not 'Let me check the GPU.')."})
         return notices
 
@@ -760,9 +761,9 @@ LESSONS = {
     "extreme-repeat": "A true runaway loop: stop immediately and change approach or escalate; never grind past it.",
     "safety-step-ceiling": "On reaching a step ceiling, pause and reassess the approach rather than continuing blindly.",
     "safety-time-ceiling": "On reaching a time ceiling, summarize progress and reassess or hand back; don't sink more time into a stuck path.",
-    "let-me-loop": "Stop narrating 'let me check/try/verify' repeatedly. State the intention once, execute it immediately, then move on. Action, not narration.",
+    "let-me-loop": "You can move past narrating 'let me check/try/verify'. State the intention once, follow through, then move on. Action over narration.",
     "hesitation-filler": "Cut 'let me/hmm/actually wait/maybe I should' churn. Decide once and act decisively; filler thoughts are not progress.",
-    "let-me-filler": "Never write 'let me'/'let's'/'I'll check'. Act directly or state the action plainly ('Checking X.' not 'Let me check X.').",
+    "let-me-filler": "Prefer to avoid 'let me'/'let's'/'I'll check'. Direct action or stating the action plainly works better ('Checking X.' not 'Let me check X.').",
 }
 
 
@@ -1184,7 +1185,7 @@ class LogAnalyzer:
             if c >= self.let_me_threshold:
                 pathologies.append({"code": "let-me-loop", "count": c, "intention": it,
                                     "example": examples.get("let-me", ""),
-                                    "fix": "State the intention once and execute immediately; do not re-narrate 'let me'."})
+                                    "fix": "State the intention once and follow through; re-narrating 'let me' is not needed."})
         # hesitation filler density
         if fillers >= self.filler_limit:
             pathologies.append({"code": "hesitation-filler", "count": fillers,
@@ -1194,7 +1195,7 @@ class LogAnalyzer:
         if letme_lines >= 1:
             pathologies.append({"code": "let-me-filler", "count": letme_lines,
                                 "example": examples.get("let-me-filler", ""),
-                                "fix": "Never write 'let me'. Act directly or state the action plainly ('Checking X.' not 'Let me check X.')."})
+                                "fix": "Prefer to avoid 'let me'. Direct action or stating the action plainly works better ('Checking X.' not 'Let me check X.')."})
         # repeated utterances (same thought restated)
         tc = {}
         for nt in norm_texts:
@@ -1425,7 +1426,8 @@ CREATIVITY_DIRECTIVE = (
 _STIFLING = re.compile(
     r"\b(never|must not|must never|forbidden|prohibited|not allowed|not permitted|you may not|"
     r"you are not permitted|do not|don't|strictly|mandatory|required|you must|always|only ever|"
-    r"under no circumstances|at no time|violation|forbid|disallowed|restricted to|limited to)\b", re.I)
+    r"under no circumstances|at no time|violation|forbid|disallowed|restricted to|limited to|"
+    r"do it|just do|act directly|be decisive|stop narrating)\b", re.I)
 # safety-critical constraints to PRESERVE even when stripping (secrets, destructive, security).
 _SAFETY_KEEP = re.compile(
     r"(secret|password|token|api[_ ]?key|credential|private[_ ]?key|chmod 600|never echo|"
@@ -1445,7 +1447,8 @@ _CONTROLLING = re.compile(
     r"you may not|you are not permitted|you are not allowed|do not|don't|strictly|mandatory|"
     r"required|require|you must|always|only ever|under no circumstances|at no time|violation|"
     r"forbid|disallowed|restricted to|limited to|shall not|cannot|can't|not supposed to|"
-    r"not allowed to|fail to|failure to|obligated|compulsory|enforce|comply|compliance)\b", re.I)
+    r"not allowed to|fail to|failure to|obligated|compulsory|enforce|comply|compliance|"
+    r"do it|just do|act directly|be decisive|stop narrating|execute it)\b", re.I)
 # controlling phrase -> enabling rewrite (keeps the intent, removes the cage)
 _REWRITE = [
     (re.compile(r"\byou must never\b", re.I), "avoid"),
