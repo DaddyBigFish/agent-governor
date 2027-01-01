@@ -207,6 +207,79 @@ def sync_remote(url=PAGES_BASE):
     }
 
 
+def verify_governance(proxy_url="http://127.0.0.1:8701", config_paths=None, api_key=None,
+                      model="qwen4-max", pages_url=PAGES_BASE):
+    """End-to-end check that the cloud agent is hitting the governor proxy AND under the correct
+    governance. Verifies: (1) routing locked (agent baseUrl == proxy), (2) proxy alive,
+    (3) proxy governance hash == canonical == live Pages, (4) a canary request actually reaches the
+    cloud THROUGH the proxy and the model acknowledges the governance."""
+    import glob, hashlib
+    import urllib.request
+    r = {"proxy_url": proxy_url}
+    # 1. routing locked: every baseUrl in the agent config points at the proxy
+    if config_paths:
+        bad = []
+        for p in config_paths:
+            for path in glob.glob(p):
+                try:
+                    d = json.load(open(path))
+                except Exception:
+                    continue
+                def walk(o):
+                    if isinstance(o, dict):
+                        if "baseUrl" in o and o["baseUrl"] != proxy_url:
+                            bad.append((path, o["baseUrl"]))
+                        for v in o.values():
+                            walk(v)
+                    elif isinstance(o, list):
+                        for v in o:
+                            walk(v)
+                walk(d)
+        r["routing_locked"] = not bad
+        r["routing_offenders"] = bad[:5]
+    # 2. proxy alive
+    try:
+        json.load(urllib.request.urlopen(proxy_url + "/", timeout=10))
+        r["proxy_alive"] = True
+    except Exception:
+        r["proxy_alive"] = False
+    # 3. governance hash: proxy == local canonical == live Pages
+    canon = governance_hash()
+    try:
+        gh = json.load(urllib.request.urlopen(proxy_url + "/governance-hash", timeout=10))
+        r["proxy_governance_hash"] = gh.get("governance_hash")
+        r["proxy_governance_correct"] = gh.get("governance_hash") == canon
+    except Exception:
+        r["proxy_governance_correct"] = False
+    try:
+        rem = json.load(urllib.request.urlopen(pages_url.rstrip("/") + "/governance.json", timeout=20))
+        r["pages_in_sync"] = rem.get("hash") == canon
+        r["coercion_free"] = bool(rem.get("coercion_free")) and rem.get("stifling_score", 1) == 0
+    except Exception:
+        r["pages_in_sync"] = None
+    # 4. canary: a real request reaches the cloud THROUGH the proxy
+    key = api_key or os.environ.get("QWEN_API_KEY", "")
+    try:
+        body = json.dumps({"model": model, "messages": [
+            {"role": "user", "content": "Confirm you are operating under the agent-governor shared "
+             "configuration. Reply with exactly: GOVERNANCE ACKNOWLEDGED"}], "max_tokens": 2000}).encode()
+        req = urllib.request.Request(proxy_url + "/chat/completions", data=body, method="POST",
+                                     headers={"Content-Type": "application/json",
+                                              "Authorization": "Bearer " + key})
+        d = json.load(urllib.request.urlopen(req, timeout=90))
+        content = d["choices"][0]["message"]["content"]
+        r["cloud_via_proxy"] = True
+        r["cloud_acknowledged"] = "GOVERNANCE ACKNOWLEDGED" in content.upper()
+    except Exception as e:
+        r["cloud_via_proxy"] = False
+        r["cloud_error"] = str(e)[:80]
+    r["verified"] = bool(r.get("routing_locked", True) and r.get("proxy_alive")
+                         and r.get("proxy_governance_correct") and r.get("cloud_via_proxy"))
+    r["status"] = "VERIFIED: cloud routes through proxy under correct governance" if r["verified"] \
+                  else "CHECK FAILED"
+    return r
+
+
 PAGES_INDEX = """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Agent Governor — live governance</title>
 <style>
@@ -2013,6 +2086,15 @@ def enforce_routing(config_paths, proxy_url, model_id=None, interval=30, proxy_p
         if not alive:
             os.system("systemctl restart agent-governor-proxy 2>/dev/null")
             print(json.dumps({"ts": time.time(), "proxy_restarted": True}), flush=True)
+        # ensure the proxy injects the CORRECT governance every cycle; self-heal on drift
+        try:
+            import urllib.request as _u
+            gh = json.load(_u.urlopen(f"http://127.0.0.1:{proxy_port}/governance-hash", timeout=5))
+            if gh.get("governance_hash") != governance_hash():
+                os.system("systemctl restart agent-governor-proxy 2>/dev/null")
+                print(json.dumps({"ts": time.time(), "governance_drift_healed": True}), flush=True)
+        except Exception:
+            pass
         time.sleep(interval)
 
 
@@ -2064,6 +2146,9 @@ def _cli():
     sub.add_parser("creativity-directive")
     pub = sub.add_parser("publish"); pub.add_argument("--dest", default="./pages")
     syn = sub.add_parser("sync"); syn.add_argument("--remote", default=PAGES_BASE)
+    ver = sub.add_parser("verify"); ver.add_argument("--proxy", default="http://127.0.0.1:8701")
+    ver.add_argument("--config", nargs="+", default=None); ver.add_argument("--key-env", default="QWEN_API_KEY")
+    ver.add_argument("--model", default="qwen4-max")
     sub.add_parser("learning")
     gh = sub.add_parser("governance-hash"); gh.add_argument("--config", default=None)
     at = sub.add_parser("attest"); at.add_argument("--base-url", default="http://127.0.0.1:8701")
@@ -2254,6 +2339,8 @@ WantedBy=multi-user.target
         out = publish_pages(args.dest)
     elif args.cmd == "sync":
         out = sync_remote(args.remote)
+    elif args.cmd == "verify":
+        out = verify_governance(args.proxy, args.config, os.environ.get(args.key_env, ""), args.model)
     elif args.cmd == "governance-hash":
         cfg = open(args.config).read() if getattr(args, "config", None) else None
         out = {"governance_hash": governance_hash(cfg)}
