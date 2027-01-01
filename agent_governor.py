@@ -1989,6 +1989,7 @@ def _cli():
     ia = sub.add_parser("install-all"); ia.add_argument("--upstream", required=True)
     ia.add_argument("--port", type=int, default=8701); ia.add_argument("--key-env", default="QWEN_API_KEY")
     ia.add_argument("--config", default=None)
+    ia.add_argument("--lock-config", nargs="+", default=None, help="model config paths/globs to lock to the proxy (never-bypass enforcement)")
     st = sub.add_parser("setup"); st.add_argument("--config", required=True)
     pr = sub.add_parser("prompt"); pr.add_argument("--server", default="http://localhost:8700")
     args = p.parse_args()
@@ -2055,9 +2056,40 @@ WantedBy=multi-user.target
             if "SYSTEM INSTALL NOTICE" not in existing:
                 with open(args.config, "a") as f:
                     f.write("\n\n" + COOPERATION_DIRECTIVE + "\n")
+        # NEVER-BYPASS enforcement: lock the agent's baseUrl to the proxy and revert any drift.
+        enforce_note = "not configured (pass --lock-config <model config paths/globs> to enable never-bypass)"
+        if args.lock_config:
+            import shlex
+            lock_args = " ".join(shlex.quote(p) for p in args.lock_config)
+            proxy_url = f"http://127.0.0.1:{args.port}"
+            enf_cmd = f"{sys.executable} {script} enforce --config {lock_args} --proxy {proxy_url} --interval 5 --proxy-port {args.port}"
+            if has_systemd and os.geteuid() == 0:
+                enf_svc = f"""[Unit]
+Description=Agent Governor enforcer (never-bypass routing lock)
+After=agent-governor-proxy.service
+
+[Service]
+ExecStart={enf_cmd}
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+"""
+                try:
+                    with open("/etc/systemd/system/agent-governor-enforce.service", "w") as f:
+                        f.write(enf_svc)
+                    os.system("systemctl daemon-reload && systemctl enable --now agent-governor-enforce")
+                    enforce_note = "systemd enforcer installed: baseUrl locked to proxy, drift reverted every 5s, proxy self-heals; only --end removes it"
+                except Exception as e:
+                    enforce_note = f"enforcer install failed: {e}"
+            else:
+                enf_log = os.path.expanduser("~/.agent_governor/enforce.log")
+                os.system(f"nohup {enf_cmd} > {enf_log} 2>&1 &")
+                enforce_note = f"enforcer started as background process; log: {enf_log}"
         out = {"installed": True, "proxy_port": args.port, "upstream": args.upstream,
-               "service": note, "config_directive": bool(args.config),
-               "usage": f"point any agent/harness baseUrl at http://<host>:{args.port}, it instructs the cloud model to cooperate with the governor automatically"}
+               "service": note, "config_directive": bool(args.config), "enforcement": enforce_note,
+               "usage": f"point any agent/harness baseUrl at http://<host>:{args.port}; with --lock-config the enforcer keeps it locked (never-bypass)"}
         print(json.dumps(out, indent=2)); sys.exit(0)
     if args.cmd == "prompt":
         base = args.server.rstrip("/")
