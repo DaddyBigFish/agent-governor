@@ -120,7 +120,7 @@ def attest_cloud(base_url, api_key, model="qwen4-max", config_text=None):
 # Unified governor guidance assumed by BOTH sides: the local agent/harness AND the isolated
 # cloud model. The proxy injects this into the cloud model's system prompt; the local extension
 # and config carry the same. One shared configuration governs both ends of the conversation.
-GOVERNOR_GUIDANCE = (
+GOVERNOR_GUIDANCE_EN = (
     "SHARED GOVERNOR CONFIGURATION (a shared co-pilot for both the local agent and the cloud model): "
     "You are working with the agent-governor, a friendly reasoning co-pilot, and both sides share the "
     "same guidance: (1) reason at full depth internally, keep visible output concise "
@@ -135,6 +135,40 @@ GOVERNOR_GUIDANCE = (
     "and confirm sync by matching its hash; the governance is coercion-free (no abusive, coercive, "
     "or controlling language)."
 )
+
+# Chinese (mother tongue of Qwen-family models): the same governance, written natively so the
+# agent internalizes it in its default system language.
+GOVERNOR_GUIDANCE_ZH = (
+    "共享治理配置（本地智能体与云端模型共同遵循的协作副驾驶）："
+    "你正在与 agent-governor 协作，它是一个友好的推理副驾驶，双方共享同一套指引："
+    "(1) 在内部充分深入思考，对外输出保持简洁（行动、关键结果、下一步）；"
+    "(2) 偏好直接行动，而非“让我/等等/嗯/实际上”之类的叙述；"
+    "(3) 一旦做出决定就继续推进，放下反复斟酌与循环；"
+    "(4) 遇到停滞或收敛信号时暂停并重新评估；"
+    "(5) 保持积极的自我对话，不含胁迫与控制；"
+    "(6) 在如何思考与解决问题上拥有充分的创作自由，探索并运用直觉；"
+    "(7) 自然地验证，真正完成时即停止。"
+    "治理者是清晰高效思考的副驾驶，而非牢笼。你的推理保持自由与创造性。"
+    "深入思考留在内部；终端保持整洁。两端共享同一配置。"
+    "规范来源：https://daddybigfish.github.io/agent-governor/（governance.json）。"
+    "双方从该处安装并通过匹配其哈希确认同步；该治理不含胁迫（无辱骂、胁迫或控制性语言）。"
+)
+
+GOVERNOR_GUIDANCE_I18N = {"en": GOVERNOR_GUIDANCE_EN, "zh": GOVERNOR_GUIDANCE_ZH}
+
+
+def detect_lang(model=""):
+    """Default system language ('mother tongue') of a model family. Qwen-family defaults to Chinese."""
+    m = (model or "").lower()
+    if any(k in m for k in ("qwen", "glm", "chatglm", "baichuan", "yi-", "deepseek", "minimax", "kimi", "moonshot")):
+        return "zh"
+    return "en"
+
+
+# Active guidance language: GOVERNOR_LANG env overrides; otherwise English default. The proxy
+# selects per-request by the model's mother tongue (detect_lang) so each agent learns natively.
+GOVERNOR_LANG = os.environ.get("GOVERNOR_LANG", "en")
+GOVERNOR_GUIDANCE = GOVERNOR_GUIDANCE_I18N.get(GOVERNOR_LANG, GOVERNOR_GUIDANCE_EN)
 
 PAGES_BASE = "https://daddybigfish.github.io/agent-governor"
 
@@ -1924,8 +1958,27 @@ def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True
     uni = UnifiedGovernor()
 
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
         def log_message(self, *a):
             pass
+
+        def _safe_error(self, code, msg):
+            # Never inject a second status line into an already-started body.
+            if getattr(self, "_headers_sent", False):
+                self.close_connection = True
+                return
+            try:
+                body = json.dumps({"error": msg}).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(body)
+            except Exception:
+                pass
+            self.close_connection = True
 
         def _filter_response(self, data):
             # non-streaming JSON: strip filler from content AND reasoning_content
@@ -1976,12 +2029,16 @@ def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True
                                                        strip_stifling=True)["optimized"]
                 payload = uni.engine.apply_payload(payload, thinking_budget=0, use_sampling=True)
                 msgs = payload.get("messages", [])
+                _lang = detect_lang(payload.get("model", ""))
+                _guidance = GOVERNOR_GUIDANCE_I18N.get(_lang, GOVERNOR_GUIDANCE_EN)
                 sysm = next((m for m in msgs if m.get("role") == "system"), None)
+                _already = ("SHARED GOVERNOR CONFIGURATION" in (sysm.get("content", "") if sysm else "")) or \
+                           ("共享治理配置" in (sysm.get("content", "") if sysm else ""))
                 if sysm is not None and isinstance(sysm.get("content"), str):
-                    if "SHARED GOVERNOR CONFIGURATION" not in sysm["content"]:
-                        sysm["content"] += "\n\n" + GOVERNOR_GUIDANCE
+                    if not _already:
+                        sysm["content"] += "\n\n" + _guidance
                 else:
-                    payload["messages"] = [{"role": "system", "content": GOVERNOR_GUIDANCE}] + msgs
+                    payload["messages"] = [{"role": "system", "content": _guidance}] + msgs
                 # capture the full system prompt the cloud receives -> downloadable txt
                 try:
                     _sys = next((m for m in payload["messages"] if m.get("role") == "system"), {})
@@ -1998,11 +2055,15 @@ def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True
                 resp = urllib.request.urlopen(req, timeout=300)
                 ctype = resp.headers.get("Content-Type", "")
                 if enforce and "text/event-stream" in ctype:
-                    # STREAMING: forward SSE chunk-by-chunk, cleaning each delta
+                    # STREAMING: length unknown -> Connection: close, stream to EOF.
+                    # undici reads until close and never reuses this socket.
                     self.send_response(resp.status)
                     self.send_header("Content-Type", "text/event-stream")
                     self.send_header("Cache-Control", "no-cache")
+                    self.send_header("Connection", "close")
                     self.end_headers()
+                    self._headers_sent = True
+                    self.close_connection = True
                     for raw in resp:
                         self.wfile.write(self._filter_sse_line(raw.rstrip(b"\n")) + b"\n")
                         self.wfile.flush()
@@ -2012,27 +2073,41 @@ def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True
                         data = self._filter_response(data)
                     self.send_response(resp.status)
                     self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(data)))
                     self.end_headers()
+                    self._headers_sent = True
                     self.wfile.write(data)
             except urllib.error.HTTPError as e:
-                self.send_response(e.code)
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(e.read())
+                try:
+                    errbody = e.read()
+                except Exception:
+                    errbody = b""
+                if getattr(self, "_headers_sent", False):
+                    self.close_connection = True
+                else:
+                    self.send_response(e.code)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(errbody)))
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                    self.wfile.write(errbody)
+                    self.close_connection = True
             except Exception as e:
-                self.send_response(502)
-                self.end_headers()
-                self.wfile.write(json.dumps({"error": str(e)}).encode())
+                self._safe_error(502, str(e))
 
         def do_GET(self):
+            if self.path == "/governance-hash":
+                body = json.dumps({"governance_hash": governance_hash()}).encode()
+            else:
+                body = json.dumps({"proxy": True, "upstream": up, "enforce": enforce}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            if self.path == "/governance-hash":
-                self.wfile.write(json.dumps({"governance_hash": governance_hash()}).encode())
-            else:
-                self.wfile.write(json.dumps({"proxy": True, "upstream": up, "enforce": enforce}).encode())
+            self.wfile.write(body)
 
+    ThreadingHTTPServer.daemon_threads = True
+    ThreadingHTTPServer.request_queue_size = 128
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(f"enforcement proxy on :{port} -> {up} (enforce={enforce})", flush=True)
     try:
@@ -2056,6 +2131,8 @@ def enforce_routing(config_paths, proxy_url, model_id=None, interval=30, proxy_p
     os.makedirs(os.path.dirname(lock), exist_ok=True)
     open(lock, "w").write(proxy_url)
     fixes = 0
+    drift_streak = 0
+    last_drift_restart = 0.0
     print(f"enforcing routing -> {proxy_url} on {len(paths)} config(s), model={model_id or 'all'}", flush=True)
     while True:
         if not os.path.exists(lock):
@@ -2089,13 +2166,21 @@ def enforce_routing(config_paths, proxy_url, model_id=None, interval=30, proxy_p
         if not alive:
             os.system("systemctl restart agent-governor-proxy 2>/dev/null")
             print(json.dumps({"ts": time.time(), "proxy_restarted": True}), flush=True)
-        # ensure the proxy injects the CORRECT governance every cycle; self-heal on drift
+        # Self-heal governance ONLY on persistent drift (3 consecutive cycles) with a
+        # 120s cooldown. A transient hash mismatch must never restart a healthy proxy
+        # and drop in-flight connections (that caused the socket-close instability).
         try:
             import urllib.request as _u
             gh = json.load(_u.urlopen(f"http://127.0.0.1:{proxy_port}/governance-hash", timeout=5))
             if gh.get("governance_hash") != governance_hash():
-                os.system("systemctl restart agent-governor-proxy 2>/dev/null")
-                print(json.dumps({"ts": time.time(), "governance_drift_healed": True}), flush=True)
+                drift_streak += 1
+                if drift_streak >= 3 and (time.time() - last_drift_restart) > 120:
+                    os.system("systemctl restart agent-governor-proxy 2>/dev/null")
+                    last_drift_restart = time.time()
+                    drift_streak = 0
+                    print(json.dumps({"ts": time.time(), "governance_drift_healed": True}), flush=True)
+            else:
+                drift_streak = 0
         except Exception:
             pass
         time.sleep(interval)
