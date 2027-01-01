@@ -2110,10 +2110,26 @@ def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True
     ThreadingHTTPServer.request_queue_size = 128
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(f"enforcement proxy on :{port} -> {up} (enforce={enforce})", flush=True)
+    # graceful shutdown on SIGTERM/SIGINT so a restart finishes cleanly instead of a forced
+    # SIGKILL that drops in-flight connections (the socket-close instability).
+    import signal as _sig
+    def _graceful(signum, frame):
+        import threading as _th
+        _th.Thread(target=srv.shutdown, daemon=True).start()
+    try:
+        _sig.signal(_sig.SIGTERM, _graceful)
+        _sig.signal(_sig.SIGINT, _graceful)
+    except Exception:
+        pass
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
-        srv.shutdown()
+        pass
+    finally:
+        try:
+            srv.server_close()
+        except Exception:
+            pass
 
 
 # ----------------------------------------------------------------------------------
