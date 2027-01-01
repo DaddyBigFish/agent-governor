@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Agent Governor — live governance</title>
+<style>
+body{margin:0;background:#0a0e18;color:#cfe9dd;font:15px/1.6 ui-monospace,Menlo,Consolas,monospace;padding:40px 20px}
+.wrap{max-width:760px;margin:0 auto}h1{color:#eafff4;font-size:26px}h1 span{color:#ff2e88}
+.card{background:#0d1322;border:1px solid #1d2a3a;border-left:3px solid #22e6ff;border-radius:10px;padding:18px 22px;margin:16px 0}
+.ok{color:#27c93f}.bad{color:#ff5f56}.k{color:#5f8a7e}.v{color:#eafff4;word-break:break-all}
+code{background:#05060c;padding:2px 8px;border-radius:5px;color:#22e6ff}a{color:#22e6ff}
+.badge{display:inline-block;padding:3px 12px;border-radius:20px;font-weight:700;font-size:13px}
+.badge.ok{background:#27c93f22;border:1px solid #27c93f}.badge.bad{background:#ff5f5622;border:1px solid #ff5f56}
+</style></head><body><div class=wrap>
+<h1>Agent <span>Governor</span></h1>
+<p>Canonical governance, live and always accessible to any AI. A light-touch reasoning co-pilot:
+full creative freedom, advisory nudges, no coercion or control.</p>
+<div class=card id=status>Loading governance…</div>
+<div class=card><div class=k>Install (any AI, any machine)</div>
+<code>curl -fsSL https://daddybigfish.github.io/agent-governor/install.sh | bash</code>
+<div class=k style="margin-top:10px">Confirm both sides in sync + coercion-free</div>
+<code>python3 agent_governor.py sync --remote https://daddybigfish.github.io/agent-governor</code></div>
+<div class=card><div class=k>Principles</div><ul id=principles></ul></div>
+<div class=card><div class=k>Guidance hash (SHA256)</div><div class=v id=hash></div></div>
+</div>
+<script>
+fetch('governance.json').then(r=>r.json()).then(g=>{
+  var ok=g.coercion_free&&g.stifling_score===0;
+  document.getElementById('status').innerHTML='<span class="badge '+(ok?'ok':'bad')+'">'+(ok?'COERCION-FREE':'CHECK')+'</span>'+
+    ' &nbsp; version '+g.version+' &nbsp; stifling_score '+g.stifling_score;
+  document.getElementById('hash').textContent=g.hash;
+  document.getElementById('principles').innerHTML=g.principles.map(p=>'<li>'+p+'</li>').join('');
+}).catch(e=>{document.getElementById('status').innerHTML='<span class="badge bad">OFFLINE</span> '+e;});
+</script></body></html>
