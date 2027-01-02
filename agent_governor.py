@@ -2038,10 +2038,9 @@ def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True
                 # L2 anti-loop defense (anti-loop 7-layer framework): a repetition loop is a fixed
                 # point of a peaked token distribution. Moderate frequency/presence penalties break
                 # the peak so the sampler cannot re-emit identical thinking tokens. No quality loss.
-                payload.setdefault("frequency_penalty", 0.4)
-                payload.setdefault("presence_penalty", 0.3)
+                payload.setdefault("frequency_penalty", 2/10)
+                payload.setdefault("presence_penalty", 3/20)
                 payload.setdefault("repetition_penalty", round(21/20, 2))
-                payload.setdefault("no_repeat_ngram_size", 3)
                 msgs = payload.get("messages", [])
                 _lang = detect_lang(payload.get("model", ""))
                 _guidance = GOVERNOR_GUIDANCE_I18N.get(_lang, GOVERNOR_GUIDANCE_EN)
