@@ -207,6 +207,7 @@ def publish_pages(dest="./pages"):
     open(os.path.join(dest, "index.html"), "w").write(PAGES_INDEX)
     try:
         shutil.copy(os.path.abspath(__file__), os.path.join(dest, "agent_governor.py"))
+        shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)),"stream_guard.py"), os.path.join(dest,"stream_guard.py"))
         inst = os.path.join(os.path.dirname(os.path.abspath(__file__)), "install.sh")
         if os.path.exists(inst):
             shutil.copy(inst, os.path.join(dest, "install.sh"))
@@ -1950,6 +1951,7 @@ class UnifiedGovernor:
 # with reasoning_effort), applies sampling, and filters 'let me' filler from responses.
 # Run: python3 agent_governor.py proxy --port 8701 --upstream https://.../v1
 # ----------------------------------------------------------------------------------
+from stream_guard import StreamGuard
 def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True):
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     import urllib.request
@@ -2073,9 +2075,21 @@ def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True
                     self.end_headers()
                     self._headers_sent = True
                     self.close_connection = True
+                    _sg=StreamGuard(journal="/opt/agent-governor/state/stream_guard.jsonl")
                     for raw in resp:
-                        self.wfile.write(self._filter_sse_line(raw.rstrip(b"\n")) + b"\n")
-                        self.wfile.flush()
+                        _ln=self._filter_sse_line(raw.rstrip(b"\n"));_st=False
+                        if _ln.startswith(b"data:") and _ln[5:].strip()!=b"[DONE]":
+                            try:
+                                _o=json.loads(_ln[5:])
+                                for _c in _o.get("choices",[]):
+                                    for _k in ("content","reasoning_content","reasoning"):
+                                        _v=(_c.get("delta") or {}).get(_k)
+                                        if isinstance(_v,str):
+                                            _t,_f=_sg.feed(_v);_c["delta"][_k]=_t;_st=_st or _f
+                                _ln=b"data: "+json.dumps(_o).encode()+b"\n"
+                            except Exception:pass
+                        self.wfile.write(_ln+b"\n");self.wfile.flush()
+                        if _st:self.wfile.write(b"data: [DONE]\n\n");self.wfile.flush();break
                 else:
                     data = resp.read()
                     if enforce:
