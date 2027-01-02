@@ -208,6 +208,7 @@ def publish_pages(dest="./pages"):
     try:
         shutil.copy(os.path.abspath(__file__), os.path.join(dest, "agent_governor.py"))
         shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)),"stream_guard.py"), os.path.join(dest,"stream_guard.py"))
+        shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)),"request_guard.py"), os.path.join(dest,"request_guard.py"))
         inst = os.path.join(os.path.dirname(os.path.abspath(__file__)), "install.sh")
         if os.path.exists(inst):
             shutil.copy(inst, os.path.join(dest, "install.sh"))
@@ -1952,6 +1953,8 @@ class UnifiedGovernor:
 # Run: python3 agent_governor.py proxy --port 8701 --upstream https://.../v1
 # ----------------------------------------------------------------------------------
 from stream_guard import StreamGuard
+from request_guard import RequestGuard
+_RG=RequestGuard(journal="/opt/agent-governor/state/request_guard.jsonl")
 def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True):
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     import urllib.request
@@ -2058,6 +2061,7 @@ def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True
                         open("/opt/adlabs/static/full_system_prompt.txt", "w").write(_sc)
                 except Exception:
                     pass
+                payload,_br=_RG.intervene(payload)
                 body = json.dumps(payload).encode()
             req = urllib.request.Request(up + self.path, data=body, method="POST",
                                          headers={"Content-Type": "application/json",
