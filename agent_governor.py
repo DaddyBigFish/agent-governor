@@ -125,7 +125,7 @@ GOVERNOR_GUIDANCE_EN = (
     "You are working with the agent-governor, a friendly reasoning co-pilot, and both sides share the "
     "same guidance: (1) reason at full depth internally, keep visible output concise "
     "(action, key result, next step); (2) prefer direct action over 'let me / wait / hmm / actually' narration; "
-    "(3) move on once a point is decided, leaving re-deliberation and loops behind; (4) pause and reassess on a "
+    "(3) STATE EACH INTENTION EXACTLY ONCE, THEN ACT. Never restate the same action, plan, or 'do it' phrase more than once. One thought, one action, observe, move on. Restating a thought is a stall: the moment you notice repetition, stop restating and act immediately; (4) pause and reassess on a "
     "stall or convergence signal; (5) keep self-talk positive, free of coercion and control; "
     "(6) full creative freedom in HOW you think and solve, explore and use intuition; (7) verify "
     "naturally, stop when genuinely done. The governor is a co-pilot for clear efficient thinking, "
@@ -143,7 +143,7 @@ GOVERNOR_GUIDANCE_ZH = (
     "你正在与 agent-governor 协作，它是一个友好的推理副驾驶，双方共享同一套指引："
     "(1) 在内部充分深入思考，对外输出保持简洁（行动、关键结果、下一步）；"
     "(2) 偏好直接行动，而非“让我/等等/嗯/实际上”之类的叙述；"
-    "(3) 一旦做出决定就继续推进，放下反复斟酌与循环；"
+    "(3) 每个意图只陈述一次，然后立即行动。绝不重复同一行动、计划或“去做”的措辞。一个念头、一个行动、观察、继续。重复念头即是停滞：一旦察觉重复，立即停止复述并行动；"
     "(4) 遇到停滞或收敛信号时暂停并重新评估；"
     "(5) 保持积极的自我对话，不含胁迫与控制；"
     "(6) 在如何思考与解决问题上拥有充分的创作自由，探索并运用直觉；"
@@ -2028,6 +2028,11 @@ def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True
                         m["content"] = optimize_prompt(m["content"], boost_creativity=False,
                                                        strip_stifling=True)["optimized"]
                 payload = uni.engine.apply_payload(payload, thinking_budget=0, use_sampling=True)
+                # L2 anti-loop defense (anti-loop 7-layer framework): a repetition loop is a fixed
+                # point of a peaked token distribution. Moderate frequency/presence penalties break
+                # the peak so the sampler cannot re-emit identical thinking tokens. No quality loss.
+                payload.setdefault("frequency_penalty", 0.4)
+                payload.setdefault("presence_penalty", 0.3)
                 msgs = payload.get("messages", [])
                 _lang = detect_lang(payload.get("model", ""))
                 _guidance = GOVERNOR_GUIDANCE_I18N.get(_lang, GOVERNOR_GUIDANCE_EN)
