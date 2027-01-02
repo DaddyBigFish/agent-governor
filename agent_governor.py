@@ -1981,6 +1981,7 @@ def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True
             self.close_connection = True
 
         def _filter_response(self, data):
+            return data  # OUTPUT NEVER MANGLED: per-message stripping destroyed token boundaries
             # non-streaming JSON: strip filler from content AND reasoning_content
             try:
                 obj = json.loads(data)
@@ -1994,6 +1995,7 @@ def serve_proxy(port=8701, upstream="", api_key_env="QWEN_API_KEY", enforce=True
                 return data
 
         def _filter_sse_line(self, line):
+            return line  # OUTPUT NEVER MANGLED: clean_filler on deltas stripped spaces/dots -> word.word corruption
             # streaming: each 'data: {json}' chunk; clean content + reasoning deltas inline
             if not line.startswith(b"data:"):
                 return line
